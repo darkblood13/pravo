@@ -763,12 +763,15 @@
     }));
     const recent = (S.log || []).slice(-6).reverse();
     const nameOf = (e) => (e.k === 'l' ? (IDX.lessons[e.id] ? 'Ověření: ' + IDX.lessons[e.id].title : 'Ověření lekce') : e.k === 't' ? 'Test tématu: ' + (topicById(e.id) ? short(topicById(e.id)) : e.id) : 'Test modulu ' + e.id);
+    // the admin account also gets the course statistics right here (on a phone Nastavení is one step further)
+    const profAdmin = h('a', { class: 'btn small primary', href: '#sprava', hidden: true }, 'Statistiky kurzu');
+    (async () => { for (let i = 0; i < 20; i++) { if (await checkAdmin()) { profAdmin.hidden = false; return; } if (Admin.ok === false) return; await new Promise((r) => setTimeout(r, 500)); } })();
     const wrap = h('div', { class: 'wrap' },
       h('div', { class: 'profile-head card' },
         h('button', { type: 'button', class: 'profile-av', 'aria-label': 'Změnit profilovku', onclick: () => $('#sbirka').scrollIntoView({ behavior: 'smooth' }) }, avatarEl(prof.av && U.av.has(prof.av) ? prof.av : '', 'lg')),
         h('div', { class: 'stack', style: 'gap:4px;min-width:0;flex:1 1 180px' }, h('span', { class: 'eyebrow' }, 'Můj profil'), h('h1', { class: 'ellipsis' }, Sync.email || 'Můj pokrok'),
           h('span', { class: 'muted' }, `${earned.size} z ${B.length} odznaků`), streakEl('streak-chip', true)),
-        h('a', { class: 'btn small ghost', href: '#nastaveni' }, icon('gear'), 'Nastavení')),
+        h('div', { class: 'row', style: 'flex-wrap:wrap;gap:8px' }, h('a', { class: 'btn small ghost', href: '#nastaveni' }, icon('gear'), 'Nastavení'), profAdmin)),
       h('section', { class: 'card prog-hero' },
         ring(P.frac, pct(P.frac) + ' %', 'var(--accent)'),
         h('div', { class: 'stack', style: 'gap:10px;flex:1;min-width:0' },
@@ -1860,7 +1863,8 @@
     let resetArmed = false;
     // the admin account gets a link to the overview (the server decides who is admin)
     const adminSlot = h('div', { hidden: true }, h('a', { class: 'btn primary', href: '#sprava' }, 'Přehled návštěvnosti'));
-    checkAdmin().then((ok) => { if (ok) adminSlot.hidden = false; });
+    // sign-in may still be finishing (phone, slow network): ask again for a few seconds
+    (async () => { for (let i = 0; i < 20; i++) { if (await checkAdmin()) { adminSlot.hidden = false; return; } if (Admin.ok === false) return; await new Promise((r) => setTimeout(r, 500)); } })();
     const resetBtn = h('button', { class: 'btn', type: 'button' }, 'Smazat veškerý pokrok');
     resetBtn.addEventListener('click', () => { if (!resetArmed) { resetArmed = true; resetBtn.textContent = 'Opravdu smazat? Klepni znovu'; resetBtn.classList.add('accent'); return; } const keep = S.settings; S = blank(); S.settings = keep; S.resetAt = Date.now(); save(); toast('Pokrok smazán'); go('domu'); });
     main.append(h('div', { class: 'wrap' },
@@ -1878,10 +1882,7 @@
           h('button', { class: 'btn', type: 'button', onclick: async (e) => { e.currentTarget.disabled = true; try { await window.KurzCloud.resetPassword(Sync.email); toast('Odkaz na nové heslo je v e-mailu'); } catch (err) { toast(err.message); e.currentTarget.disabled = false; } } }, 'Změnit heslo e-mailem'),
           h('button', { class: 'btn', type: 'button', onclick: async () => { trackTick(); trackFlush(); clearTimeout(Sync.timer); if (Sync.uid) { try { await pushRemote(); } catch (err) { /* ignore */ } try { localStorage.removeItem(lsKey()); } catch (err) { /* ignore */ } } location.hash = 'domu'; await window.KurzCloud.signOut(); } }, 'Odhlásit')),
         adminSlot,
-        h('details', { class: 'old-import' }, h('summary', null, 'Jak přidat kurz na plochu'), installGuide()),
-        h('details', { class: 'old-import' }, h('summary', null, 'Přenést pokrok ze staré verze kurzu'),
-          h('p', { class: 'muted' }, 'Ve staré verzi otevři Nastavení → „Vytvořit kód pokroku“, kód sem vlož a potvrď.'),
-          imp, h('div', null, h('button', { class: 'btn', type: 'button', onclick: () => { try { const other = JSON.parse(decodeURIComponent(escape(atob(imp.value.trim())))); S = merge(S, Object.assign(blank(), other)); save(); toast('Pokrok přenesen'); go('domu'); } catch (e) { toast('Kód se nepodařilo načíst. Zkontroluj, že je celý.'); } } }, 'Přenést pokrok'))))
+        h('details', { class: 'old-import' }, h('summary', null, 'Jak přidat kurz na plochu'), installGuide()))
         : h('div', { class: 'card stack' }, h('h3', null, 'Uložení pokroku'), h('p', { class: 'muted' }, 'Pokrok se ukládá jen v tomto prohlížeči.')),
       h('div', { class: 'card stack' }, h('h3', null, 'Začít znovu'), h('p', { class: 'muted' }, 'Smaže přečtené lekce, kartičky, odpovědi i výsledky testů. Datum testu zůstane.'), h('div', null, resetBtn)),
       h('p', { class: 'muted', style: 'font-size:var(--t-xs)' }, 'Obsah vychází ze seznamu otázek k ústní zkoušce, přednášek a cvičení předmětu 2PR102 (ZS 2026/27), učebnice předmětu a zpracovaných otázek. Platné právo: občanský zákoník (89/2012 Sb.) a zákon o obchodních korporacích (90/2012 Sb.). Otázky průběžného testu jsou ze studentských sbírek vzorových testů, klíče jsou ověřené podle přednášek a učebnice. Profilovky Kočička, Zajíček, Medvídek a další jsou vlastní kresby z kurzu geografie.')));
@@ -2038,12 +2039,12 @@
         h('section', { class: 'card stack' }, h('h3', null, `Kde lidé tráví čas (${N} dní)`),
           h('div', { class: 'area-rows' }, areaT.map((x) => [h('span', null, x.l), h('div', { class: 'bar' }, h('i', { style: `width:${(x.v / areaMax) * 100}%` })), h('b', { class: 'num' }, fmtDur(x.v))]))),
         h('section', { class: 'card stack' }, h('h3', null, 'Lidé'),
-          h('p', { class: 'muted' }, `Pokrok = lekce s ověřením (polovina), testy témat a testy modulů (po čtvrtině); test se počítá od ${PASS} %. Kartičky se do pokroku nepočítají. Klepnutím na řádek otevřeš podrobnosti po modulech a po dnech.`),
+          h('p', { class: 'muted' }, `Pokrok = lekce s ověřením (40 %), ústní otázky (25 %), testy témat (20 %) a testy modulů (15 %); test se počítá od ${PASS} %, ústní otázka od ${ORAL_OK} %. Kartičky se do pokroku nepočítají. Klepnutím na řádek otevřeš podrobnosti po modulech a po dnech.`),
           h('div', { class: 'admin-tbl' }, h('table', { class: 'admin-table' },
-            h('thead', null, h('tr', null, ['Účet', 'Naposledy', `Čas (${N} dní)`, 'Pokrok', 'Lekce', 'Testy témat', 'Testy modulů', 'Odznaky'].map((x, i) => h('th', { class: i > 1 ? 'n' : null }, x)))),
+            h('thead', null, h('tr', null, ['Účet', 'Naposledy', `Čas (${N} dní)`, 'Pokrok', 'Lekce', 'Ústní', 'Testy témat', 'Testy modulů', 'Odznaky'].map((x, i) => h('th', { class: i > 1 ? 'n' : null }, x)))),
             h('tbody', null, rows.flatMap((p) => {
               const P = p.P, tRange = keys.reduce((a, k) => a + sumOf(p.days[k]), 0);
-              const det = h('tr', { class: 'ad-det', hidden: true }, h('td', { colspan: 8 }, adminDetail(p)));
+              const det = h('tr', { class: 'ad-det', hidden: true }, h('td', { colspan: 9 }, adminDetail(p)));
               const toggle = () => { det.hidden = !det.hidden; tr.setAttribute('aria-expanded', String(!det.hidden)); };
               const tr = h('tr', { class: 'ad-main', tabindex: '0', 'aria-expanded': 'false', onclick: toggle, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } } },
                 h('td', null, h('span', { class: 'ad-acc' }, avatarEl(p.av, 'xs', p.email || '?'), p.email || h('span', { class: 'muted' }, 'e-mail zatím neznámý'))),
@@ -2051,6 +2052,7 @@
                 h('td', { class: 'n' }, fmtDur(tRange)),
                 h('td', { class: 'n' }, P ? h('b', null, pct(P.frac) + ' %') : '–'),
                 h('td', { class: 'n' }, P ? P.lessons + '/' + P.Ls : '–'),
+                h('td', { class: 'n' }, P ? P.oReady + '/' + P.O : '–'),
                 h('td', { class: 'n' }, P ? P.tPassed + '/' + P.T : '–'),
                 h('td', { class: 'n' }, P ? P.mPassed + '/' + P.M : '–'),
                 h('td', { class: 'n' }, p.badges));
