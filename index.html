@@ -925,27 +925,28 @@ a.tile:active { transform: scale(.97); }
 .s-tree { overflow-x: auto; padding-bottom: 4px; }
 .s-tree ul { list-style: none; margin: 0; padding: 0; display: flex; justify-content: center; gap: 10px; position: relative; padding-top: 18px; }
 .s-tree > ul { padding-top: 0; }
-.s-tree li { display: flex; flex-direction: column; align-items: center; position: relative; flex: 1 1 0; min-width: 104px; }
+.s-tree li { display: flex; flex-direction: column; align-items: center; position: relative; flex: 1 1 0; min-width: min-content; }
 .s-tree li li::before { content: ""; position: absolute; top: -18px; left: 50%; height: 18px; border-left: 2px solid var(--line); }
 .s-tree li li::after { content: ""; position: absolute; top: -18px; left: 0; right: 0; border-top: 2px solid var(--line); }
 .s-tree li li:first-child::after { left: 50%; } .s-tree li li:last-child::after { right: 50%; } .s-tree li li:only-child::after { display: none; }
 .s-tree li > ul::before { content: ""; position: absolute; top: 0; left: 50%; height: 18px; border-left: 2px solid var(--line); }
 .s-tree li > ul { width: 100%; }
 .s-node { display: grid; gap: 2px; text-align: center; padding: 8px 10px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); font-size: var(--t-xs); max-width: 220px; }
+.s-tree:not(.s-vert) .s-node { min-width: 108px; }
 .s-node b { font-size: var(--t-sm); }
 .s-node.s-root { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .s-node.s-hi { background: var(--accent-soft); border-color: var(--accent); }
 .s-tree ul { justify-content: safe center; }
-@media (max-width: 560px) {
-  .s-tree ul { display: block; padding-top: 0; }
-  .s-tree li { display: block; min-width: 0; }
-  .s-tree li li { padding-left: 20px; margin-top: 8px; }
-  .s-tree li li::before { top: -8px; bottom: 0; left: 7px; height: auto; }
-  .s-tree li li:last-child::before { bottom: auto; height: 30px; }
-  .s-tree li li::after, .s-tree li li:first-child::after, .s-tree li li:last-child::after, .s-tree li li:only-child::after { display: block; top: 22px; left: 7px; right: auto; width: 13px; }
-  .s-tree li > ul::before { display: none; }
-  .s-node { max-width: none; text-align: left; justify-items: start; }
-}
+/* a tree that does not fit sideways (assets/grafy.js measures it) becomes an indented list */
+.s-tree.s-vert { overflow-x: visible; }
+.s-tree.s-vert ul { display: block; padding-top: 0; }
+.s-tree.s-vert li { display: block; min-width: 0; }
+.s-tree.s-vert li li { padding-left: 20px; margin-top: 8px; }
+.s-tree.s-vert li li::before { top: -8px; bottom: 0; left: 7px; height: auto; }
+.s-tree.s-vert li li:last-child::before { bottom: auto; height: 30px; }
+.s-tree.s-vert li li::after, .s-tree.s-vert li li:first-child::after, .s-tree.s-vert li li:last-child::after, .s-tree.s-vert li li:only-child::after { display: block; top: 22px; left: 7px; right: auto; width: 13px; }
+.s-tree.s-vert li > ul::before { display: none; }
+.s-tree.s-vert .s-node { max-width: none; text-align: left; justify-items: start; }
 .s-nest { display: grid; }
 .s-set { border: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 16px; padding: 10px 12px 12px; display: grid; gap: 8px; background: color-mix(in srgb, var(--accent-soft) 35%, transparent); }
 .s-set > .s-set { margin-top: 2px; }
@@ -1095,7 +1096,7 @@ a.tile:active { transform: scale(.97); }
 <script src="vendor/cloud.js?v=2f85d54d33"></script>
 <script src="assets/odmeny.js?v=1814fa5e94"></script>
 <script src="assets/odmeny-pravo.js?v=36e06d5351"></script>
-<script src="assets/grafy.js?v=a6d718fa79"></script>
+<script src="assets/grafy.js?v=c14c172533"></script>
 <script src="app.js?v=8240b1c8e6"></script>
 
 </body>

@@ -246,6 +246,40 @@
   }
 
   // ---------- block: schema (strom = tree, vnoreni = nested sets, diagram = boxes on a grid with arrows) ----------
+  // arrow label → lines of at most maxW px (an explicit \n also breaks), measured in the page font
+  let measureCtx = null;
+  function textW(t) {
+    if (measureCtx === null) { try { measureCtx = document.createElement('canvas').getContext('2d') || false; } catch (e) { measureCtx = false; } }
+    if (!measureCtx) return t.length * 6.6;
+    measureCtx.font = '650 11.5px ' + (getComputedStyle(document.body).fontFamily || 'sans-serif');
+    return Math.max(measureCtx.measureText(t).width, t.length * 5.6);
+  }
+  function wrapLabel(label, maxW) {
+    const lines = [];
+    for (const part of String(label).split('\n')) {
+      let cur = '';
+      for (const word of part.split(/\s+/).filter(Boolean)) {
+        const next = cur ? cur + ' ' + word : word;
+        if (cur && textW(next) > maxW) { lines.push(cur); cur = word; } else cur = next;
+      }
+      if (cur) lines.push(cur);
+    }
+    // + the 4 px halo drawn around the letters
+    return { lines, w: Math.ceil(Math.max(...lines.map(textW))) + 8 };
+  }
+
+  // a tree is drawn sideways only while all its branches fit the width (phone, tablet held upright, narrow column);
+  // otherwise it becomes an indented list. Measured on every resize, so turning a tablet switches the layout.
+  function fitTree(el) {
+    const fit = () => {
+      if (!el.isConnected || !el.clientWidth) return;
+      el.classList.remove('s-vert');
+      if (el.scrollWidth > el.clientWidth + 1) el.classList.add('s-vert');
+    };
+    if (window.ResizeObserver) { let w = -1; new ResizeObserver(() => { if (el.clientWidth !== w) { w = el.clientWidth; fit(); } }).observe(el); }
+    else { el.classList.add('s-vert'); }
+  }
+
   function schema(b, h, md) {
     const inl = (s) => arrows(md(s).replace(/^<p>|<\/p>$/g, ''));
     let body = null;
@@ -253,34 +287,78 @@
       const node = (n, lvl) => h('li', null, h('div', { class: 's-node' + (lvl ? '' : ' s-root') + (n.hi ? ' s-hi' : '') }, h('b', { html: inl(n.label) }), n.md ? h('span', { html: inl(n.md) }) : null),
         n.children && n.children.length ? h('ul', null, n.children.map((c) => node(c, lvl + 1))) : null);
       body = h('div', { class: 's-tree' }, h('ul', null, node(b.root || {}, 0)));
+      fitTree(body);
     } else if (b.kind === 'vnoreni') {
       // items from the innermost (smallest) set to the outermost
       let inner = null;
       (b.items || []).forEach((it, k) => { inner = h('div', { class: 's-set s-l' + Math.min(k, 4) }, h('div', { class: 's-set-h' }, h('b', { html: inl(it.label) }), it.md ? h('span', { html: inl(it.md) }) : null), inner); });
       body = h('div', { class: 's-nest' }, inner);
     } else {
-      const CW = 180, CH = 112, BW = 132, BH = 50, nodes = {}, cols = Math.max(1, ...(b.nodes || []).map((n) => n.col + 1)), rows = Math.max(1, ...(b.nodes || []).map((n) => n.row + 1));
-      const VW = cols * CW, VH = rows * CH, id = ++uid;
-      for (const n of b.nodes || []) nodes[n.id] = { ...n, cx: n.col * CW + CW / 2, cy: n.row * CH + CH / 2 };
+      const BW = 132, BH = 50, LH = 14, id = ++uid, list = b.nodes || [], nodes = {};
+      const cols = Math.max(1, ...list.map((n) => n.col + 1)), rows = Math.max(1, ...list.map((n) => n.row + 1));
+      for (const n of list) nodes[n.id] = { ...n };
+      const edges = (b.edges || []).filter((e) => nodes[e.from] && nodes[e.to]).map((e) => ({ ...e, L: e.label ? wrapLabel(e.label, 112) : null }));
+      // two arrows between the same boxes would lie on top of each other: each bends to its own side
+      for (const e of edges) if (edges.some((f) => f !== e && f.from === e.to && f.to === e.from)) e.bend = Math.sign(e.bend || 1) * Math.max(Math.abs(e.bend || 0), 28);
+      // the gap between boxes grows until the labels of arrows across it fit
+      let CW = 180, CH = 112;
+      for (const e of edges) {
+        if (!e.L) continue;
+        const A = nodes[e.from], B = nodes[e.to], dc = Math.abs(A.col - B.col), dr = Math.abs(A.row - B.row);
+        if (A.row === B.row && dc) CW = Math.max(CW, (BW + e.L.w + 10) / dc);
+        if (A.col === B.col && dr) CH = Math.max(CH, (BH + e.L.lines.length * LH + 14) / dr);
+      }
+      CW = Math.ceil(Math.min(CW, 270)); CH = Math.ceil(Math.min(CH, 160));
+      for (const n of Object.values(nodes)) { n.cx = n.col * CW + CW / 2; n.cy = n.row * CH + CH / 2; }
       const clipTo = (n, tx, ty) => { const dx = tx - n.cx, dy = ty - n.cy; const k = Math.min(Math.abs((BW / 2 + 4) / (dx || 1e-9)), Math.abs((BH / 2 + 4) / (dy || 1e-9))); return [n.cx + dx * k, n.cy + dy * k]; };
-      let s = `<defs><marker id="sa${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="g-ahead"/></marker></defs>`;
-      for (const e of b.edges || []) {
-        const A = nodes[e.from], B = nodes[e.to]; if (!A || !B) continue;
+      const boxes = Object.values(nodes).map((n) => ({ x: n.cx - BW / 2 - 3, y: n.cy - BH / 2 - 3, w: BW + 6, h: BH + 6 }));
+      const placed = [], overlap = (a, c) => Math.max(0, Math.min(a.x + a.w, c.x + c.w) - Math.max(a.x, c.x)) * Math.max(0, Math.min(a.y + a.h, c.y + c.h) - Math.max(a.y, c.y));
+      let s = `<defs><marker id="sa${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="g-ahead"/></marker></defs>`, labels = '';
+      for (const e of edges) {
+        const A = nodes[e.from], B = nodes[e.to];
         const bend = e.bend || 0, mx = (A.cx + B.cx) / 2, my = (A.cy + B.cy) / 2, L = Math.hypot(B.cx - A.cx, B.cy - A.cy) || 1, nx = -(B.cy - A.cy) / L, ny = (B.cx - A.cx) / L;
         const qx = mx + nx * bend, qy = my + ny * bend, p = clipTo(A, qx, qy), q = clipTo(B, qx, qy);
+        const at = (t) => [(1 - t) * (1 - t) * p[0] + 2 * t * (1 - t) * qx + t * t * q[0], (1 - t) * (1 - t) * p[1] + 2 * t * (1 - t) * qy + t * t * q[1]];
+        Object.assign(e, { nx, ny, at, pts: Array.from({ length: 25 }, (_, k) => at(k / 24)) });
         s += `<path class="s-edge ${colorOf(e.color || 5)}" d="M${p[0].toFixed(1)} ${p[1].toFixed(1)}Q${qx.toFixed(1)} ${qy.toFixed(1)} ${q[0].toFixed(1)} ${q[1].toFixed(1)}" ${e.dash ? 'stroke-dasharray="5 4"' : ''} marker-end="url(#sa${id})"/>`;
-        // the label sits outside the bend, so two arrows between the same boxes keep their labels apart
-        if (e.label) { const off = bend ? Math.sign(bend) * 13 : 0, lx = (p[0] + 2 * qx + q[0]) / 4 + nx * off, ly = (p[1] + 2 * qy + q[1]) / 4 + ny * off; s += `<text class="s-el ${colorOf(e.color || 5)}" x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="middle">${esc(e.label)}</text>`; }
       }
+      // a label may cross its own arrow (the halo keeps it readable), but not another arrow, a box or another label
+      const clash = (r, own) => [...boxes, ...placed].reduce((sum, o) => sum + overlap(r, o), 0)
+        + 40 * edges.reduce((n, f) => n + (f === own ? 0 : f.pts.filter(([x, y]) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h).length), 0);
+      for (const e of edges) {
+        if (!e.L) continue;
+        // the label goes on the first free spot along the arrow (the middle first; outside the bend when it is bent)
+        const { nx, ny, at } = e, bend = e.bend || 0, w = e.L.w, hh = e.L.lines.length * LH + 2, sg = Math.sign(bend) || 1;
+        // E = the label just beside its own line instead of across it
+        const E = (Math.abs(nx) * w + Math.abs(ny) * hh) / 2 + 5;
+        const offs = bend ? [13, 24, 36, E, 0, -13].map((o) => o * sg) : [0, 13, -13, 24, -24, E, -E];
+        let best = null;
+        for (const t of [0.5, 0.4, 0.6, 0.3, 0.7, 0.22, 0.78]) {
+          for (const o of offs) {
+            const c = at(t), r = { x: c[0] + nx * o - w / 2, y: c[1] + ny * o - hh / 2, w, h: hh }, k = clash(r, e);
+            if (!best || k < best.k) best = { r, k };
+            if (!k) break;
+          }
+          if (!best.k) break;
+        }
+        placed.push(best.r);
+        const lx = best.r.x + w / 2, ly = best.r.y + hh / 2, n = e.L.lines.length;
+        labels += e.L.lines.map((t, k) => `<text class="s-el ${colorOf(e.color || 5)}" x="${lx.toFixed(1)}" y="${(ly + 4 + (k - (n - 1) / 2) * LH).toFixed(1)}" text-anchor="middle">${esc(t)}</text>`).join('');
+      }
+      s += labels;
+      // the picture is as big as the boxes plus any label pushed past them
+      let x0 = 0, y0 = 0, x1 = cols * CW, y1 = rows * CH;
+      for (const r of placed) { x0 = Math.min(x0, r.x - 4); y0 = Math.min(y0, r.y - 4); x1 = Math.max(x1, r.x + r.w + 4); y1 = Math.max(y1, r.y + r.h + 4); }
+      const VW = Math.ceil(x1 - x0), VH = Math.ceil(y1 - y0);
       for (const n of Object.values(nodes)) {
         const lines = String(n.label).split('\n');
         s += `<g class="s-box ${n.hi ? 's-hi' : ''}"><rect x="${n.cx - BW / 2}" y="${n.cy - BH / 2}" width="${BW}" height="${BH}" rx="12"/>` + lines.map((t, k) => `<text x="${n.cx}" y="${(n.cy + 5 + (k - (lines.length - 1) / 2) * 15).toFixed(1)}" text-anchor="middle">${esc(t)}</text>`).join('') + '</g>';
       }
       const svg = document.createElementNS(NS, 'svg');
-      svg.setAttribute('viewBox', `0 0 ${VW} ${VH}`); svg.setAttribute('class', 'g-svg s-diag'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', b.title || 'Schéma');
+      svg.setAttribute('viewBox', `${Math.floor(x0)} ${Math.floor(y0)} ${VW} ${VH}`); svg.setAttribute('class', 'g-svg s-diag'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', b.title || 'Schéma');
       svg.style.maxWidth = VW * 1.25 + 'px';
       // below ~70 % of its size the box text gets unreadably small: a wide diagram scrolls sideways on a phone instead
-      svg.style.minWidth = Math.round(VW * 0.7) + 'px';
+      svg.style.minWidth = Math.round(VW * 0.68) + 'px';
       svg.innerHTML = s;
       body = h('div', { class: 'g-box s-scroll' }, svg);
       if (cols >= 3) body = [body, h('p', { class: 's-swipe', 'aria-hidden': 'true' }, '↔ Schéma posuneš prstem do strany.')];
