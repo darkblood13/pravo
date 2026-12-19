@@ -704,14 +704,15 @@
     const P = progressOf(S), best = isTopic ? P.topic[t.id].best : P.mod[id].best;
     const back = isTopic ? { href: 'tema-' + t.id, label: t.title } : { href: 'lekce', label: 'Lekce' };
     const lessonsLeft = isTopic ? P.topic[t.id].L - P.topic[t.id].done : P.mod[id].L - P.mod[id].done;
-    main.append(h('div', { class: 'wrap focus-wrap' },
+    main.append(h('div', { class: isTopic ? 'wrap checkpoint-wrap' : 'wrap' },
       h('a', { class: 'back', href: '#' + back.href }, icon('left'), back.label),
       h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, isTopic ? `Modul ${t.module} · test tématu` : 'Test modulu'), h('h1', null, isTopic ? short(t) : 'Modul ' + id + ' celý'),
         h('p', null, isTopic ? `${n} otázek z celého tématu. Výsledek uvidíš po odevzdání. Do pokroku se počítá od ${PASS} %.` : `${n} otázek ze všech témat modulu (${topicsOf(id).map(short).join(', ')}). Výsledek uvidíš po odevzdání. Do pokroku se počítá od ${PASS} %.`)),
-      h('div', { class: 'card stack' },
+      h('div', { class: 'card stack checkpoint-card' },
         h('div', { class: 'row' }, h('span', { style: 'flex:1' }, 'Nejlepší výsledek'), h('b', { class: 'num' }, best == null ? 'zatím žádný' : best + ' %'), best != null && best >= PASS ? h('span', { class: 'pill ok' }, 'splněno') : null),
         lessonsLeft > 0 ? h('p', { class: 'muted' }, `Ještě ti ${plural(lessonsLeft, 'zbývá', 'zbývají', 'zbývá')} ${lessonsLeft} ${plural(lessonsLeft, 'lekce', 'lekce', 'lekcí')}. Test můžeš zkusit hned, ale po lekcích půjde líp.`) : null,
-        h('div', null, h('button', { class: 'btn accent', type: 'button', onclick: () => start() }, 'Spustit test', icon('right'))))));
+        h('div', null, h('button', { class: 'btn accent', type: 'button', onclick: () => start() }, 'Spustit test', icon('right')))),
+      isTopic ? lessonRail(t) : null));
     function start() {
       let qs;
       if (isTopic) qs = shuffle(pool).slice(0, n);
@@ -1075,7 +1076,7 @@
       h('div', { class: 'bar' }, h('i', { style: `width:${pct(s.L ? s.done / s.L : 0)}%` })),
       h('nav', { class: 'rail-list', 'aria-label': 'Lekce v tématu' }, t.lessons.map((x) => h('a', { class: 'rail-row', href: '#l-' + x.id, 'aria-current': x === l ? 'page' : null },
         h('span', { class: 'mono' }, String(x._n).padStart(2, '0')), h('span', null, x.title), S.lessons[x.id] ? icon('check') : null))),
-      h('a', { class: 'btn small', href: '#testtema-' + t.id }, 'Test tématu'));
+      l ? h('a', { class: 'btn small', href: '#testtema-' + t.id }, 'Test tématu') : null);
   }
   function viewLesson(main, l) {
     const t = topicById(l._topic);
@@ -1214,15 +1215,16 @@
     const orders = new Array(qs.length).fill(null);
     const results = new Array(qs.length).fill(null);
     let i = 0, timerId = null, endAt = exam && cfg.minutes ? Date.now() + cfg.minutes * 60000 : 0;
-    const wrap = h('div', { class: 'wrap focus-wrap' });
+    const wrap = h('div', { class: 'wrap quiz-wrap' });
     main.append(wrap);
     const top = h('div', { class: 'quiz-top' });
-    const body = h('div', { class: 'card stack', style: 'gap:18px' });
+    const body = h('div', { class: 'card stack quiz-body', style: 'gap:18px' });
+    const railEl = h('aside', { class: 'card quiz-rail', 'aria-label': 'Průběh' }); // desktop side panel, hidden elsewhere
     const navEl = exam ? h('div', { class: 'qnav' }) : null;
     wrap.append(
       h('a', { class: 'back', href: '#' + cfg.back.href }, icon('left'), cfg.back.label),
       h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, cfg.kind ? (cfg.kind.k === 't' ? 'Test tématu' : 'Test modulu') : exam ? 'Test nanečisto' : 'Procvičování'), h('h2', null, cfg.title)),
-      top, body, navEl || '');
+      top, body, navEl || '', railEl);
     // the top row is built once and only its texts change, so the timer never blinks out and nothing shifts
     const counter = h('span', { class: 'mono qcount' });
     const barFill = h('i');
@@ -1240,6 +1242,14 @@
       counter.textContent = `${i + 1} / ${qs.length}`;
       barFill.style.width = `${(done / qs.length) * 100}%`;
       if (scoreEl) scoreEl.textContent = `${results.filter((r) => r === true).length} ✓`;
+      const has = (x) => x != null && (!Array.isArray(x) || x.some((y) => y != null));
+      const good = results.filter((r) => r === true).length, wrong = results.filter((r) => r === false).length;
+      railEl.replaceChildren(h('b', null, exam ? 'Otázky' : 'Průběh'),
+        h('div', { class: 'rail-q' }, qs.map((_, k) => {
+          const at = { class: exam ? (has(answers[k]) ? 'is-a' : '') : results[k] === true ? 'is-ok' : results[k] === false ? 'is-bad' : '', 'aria-current': k === i ? 'true' : null };
+          return exam ? h('button', { ...at, type: 'button', onclick: () => { i = k; show(); } }, k + 1) : h('span', at, k + 1);
+        })),
+        h('span', { class: 'muted s' }, exam ? `Vyplněno ${done} z ${qs.length}` : `Správně ${good} · špatně ${wrong} · zbývá ${qs.length - good - wrong}`));
       if (navEl) navEl.replaceChildren(...qs.map((_, k) => h('button', { type: 'button', 'data-a': answers[k] != null && (!Array.isArray(answers[k]) || answers[k].some((x) => x != null)) ? '1' : '0', 'aria-current': k === i ? 'true' : 'false', onclick: () => { i = k; show(); } }, k + 1)));
     }
     function show() {
@@ -1477,7 +1487,7 @@
   function viewOralQuestion(main, o) {
     const prev = oralState(o.n);
     const card = oralCard(o, {});
-    main.append(h('div', { class: 'wrap focus-wrap' },
+    main.append(h('div', { class: 'wrap' },
       h('a', { class: 'back', href: '#ustni' }, icon('left'), 'Ústní zkouška'),
       prev ? h('p', { class: 'muted s' }, `Naposledy ${prev.s} %, nejlépe ${prev.best} % · zkoušeno ${prev.tries}×`) : null,
       card.el));
@@ -1489,7 +1499,7 @@
     const b = a ? drawOral([a.n], (topicById(a._topic) || {}).module) : null;
     const qs = [a, b].filter(Boolean), scores = [];
     let k = 0, card = null;
-    const wrap = h('div', { class: 'wrap focus-wrap' });
+    const wrap = h('div', { class: 'wrap' });
     main.append(wrap);
     const back = () => h('a', { class: 'back', href: '#ustni' }, icon('left'), 'Ústní zkouška');
     function step() {
@@ -1617,7 +1627,7 @@
     const keep = () => { try { localStorage.setItem(otKey(T), JSON.stringify(D)); } catch (e) { /* ignore */ } };
     const next = openTestByN(T.n + 1);
     const qline = (q, i) => h('div', { class: 'ot-t' }, h('span', { class: 'mono' }, i + 1 + '.'), h('span', { html: mdInline(q.q) }));
-    const wrap = h('div', { class: 'wrap focus-wrap' });
+    const wrap = h('div', { class: 'wrap' });
     main.append(wrap);
     draw();
     function draw() {
@@ -1715,7 +1725,7 @@
   function viewWrong(main) {
     const list = wrongList();
     if (!list.length) {
-      main.append(h('div', { class: 'wrap focus-wrap' }, h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, 'Oprava chyb'), h('h1', null, 'Moje chyby')), h('div', { class: 'card empty' }, h('b', null, 'Zatím žádné chyby k opravě.'), h('p', null, 'Každá otázka, kterou zodpovíš špatně, se sem uloží. Odsud zmizí, až ji dvakrát za sebou zodpovíš správně.'), h('a', { class: 'btn', href: '#lekce' }, 'K lekcím'))));
+      main.append(h('div', { class: 'wrap' }, h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, 'Oprava chyb'), h('h1', null, 'Moje chyby')), h('div', { class: 'card empty' }, h('b', null, 'Zatím žádné chyby k opravě.'), h('p', null, 'Každá otázka, kterou zodpovíš špatně, se sem uloží. Odsud zmizí, až ji dvakrát za sebou zodpovíš správně.'), h('a', { class: 'btn', href: '#lekce' }, 'K lekcím'))));
       return;
     }
     runQuiz(main, { title: `${list.length} ${plural(list.length, 'otázka', 'otázky', 'otázek')} k opravě`, back: { href: 'domu', label: 'Přehled' }, questions: shuffle(list).slice(0, 20), mode: 'practice', onDone: () => [h('a', { class: 'btn primary', href: '#chyby', onclick: (e) => { e.preventDefault(); route(); } }, 'Další kolo')] });
@@ -1727,7 +1737,7 @@
     let queue = shuffle(due).concat(fresh);
     const total = queue.length;
     let done = 0;
-    const wrap = h('div', { class: 'wrap focus-wrap' });
+    const wrap = h('div', { class: 'wrap cards-wrap' });
     main.append(wrap);
     const boxesCount = [0, 0, 0, 0, 0, 0];
     C.topics.filter((t) => !topicId || t.id === topicId).forEach((t) => t.flashcards.forEach((c) => { const s = S.cards[c.id]; boxesCount[s ? s.b : 0]++; }));
@@ -1735,8 +1745,8 @@
       h('p', null, 'Kartička se otočí klepnutím. Pak ohodnoť, jak dobře odpověď umíš: co nevíš, uvidíš brzy znovu, co umíš, až za několik dní. Nové kartičky se odemykají s přečtenými lekcemi.'));
     const filt = h('div', { class: 'chips' }, h('a', { class: 'chip', href: '#karticky', 'aria-pressed': String(!topicId) }, 'Všechna témata'), C.topics.map((t) => h('a', { class: 'chip', href: '#karticky-' + t.id, 'aria-pressed': String(topicId === t.id) }, short(t))));
     const boxes = h('div', { class: 'boxes' }, ['nové', '1', '2', '3', '4', 'umím'].map((l, k) => h('div', null, h('b', null, boxesCount[k]), h('span', null, k === 0 ? 'nenaučené' : k === 5 ? 'umím' : 'přihrádka ' + l))));
-    const stage = h('div', { class: 'stack', style: 'gap:16px' });
-    wrap.append(head, filt, stage, h('div', { class: 'card stack' }, h('span', { class: 'eyebrow' }, 'Přihrádky (Leitnerův systém)'), boxes));
+    const stage = h('div', { class: 'stack cards-stage', style: 'gap:16px' });
+    wrap.append(head, filt, stage, h('div', { class: 'card stack cards-boxes' }, h('span', { class: 'eyebrow' }, 'Přihrádky (Leitnerův systém)'), boxes));
     function next() {
       if (!queue.length) {
         const none = total === 0;
