@@ -927,7 +927,7 @@ a.tile:active { transform: scale(.97); }
 .s-tree > ul { padding-top: 0; }
 .s-tree li { display: flex; flex-direction: column; align-items: center; position: relative; flex: 1 1 0; min-width: min-content; }
 .s-tree li li::before { content: ""; position: absolute; top: -18px; left: 50%; height: 18px; border-left: 2px solid var(--line); }
-.s-tree li li::after { content: ""; position: absolute; top: -18px; left: 0; right: 0; border-top: 2px solid var(--line); }
+.s-tree li li::after { content: ""; position: absolute; top: -18px; left: -5px; right: -5px; border-top: 2px solid var(--line); }
 .s-tree li li:first-child::after { left: 50%; } .s-tree li li:last-child::after { right: 50%; } .s-tree li li:only-child::after { display: none; }
 .s-tree li > ul::before { content: ""; position: absolute; top: 0; left: 50%; height: 18px; border-left: 2px solid var(--line); }
 .s-tree li > ul { width: 100%; }
@@ -951,6 +951,19 @@ a.tile:active { transform: scale(.97); }
 .s-set { border: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 16px; padding: 10px 12px 12px; display: grid; gap: 8px; background: color-mix(in srgb, var(--accent-soft) 35%, transparent); }
 .s-set > .s-set { margin-top: 2px; }
 .s-set-h { display: grid; gap: 1px; font-size: var(--t-xs); } .s-set-h b { font-size: var(--t-sm); }
+/* tap a label → its explanation opens in place ("tap": true in the content) */
+.s-tap { font: inherit; font-size: var(--t-xs); color: inherit; cursor: pointer; min-height: 44px; align-content: center; transition: border-color .15s, background .15s; }
+.s-tap > b::after { content: "+"; margin-left: .4em; color: var(--accent); font-weight: 800; }
+.s-tap[aria-expanded="true"] > b::after { content: "−"; }
+.s-tap:focus-visible, .s-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.s-node.s-tap[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-soft); }
+@media (hover: hover) { .s-node.s-tap:hover { border-color: var(--accent); } .s-all:hover { color: var(--accent); } }
+button.s-set-h, .o-tap { width: 100%; padding: 0; border: 0; background: none; text-align: left; }
+.o-tap { font-size: inherit; }
+.s-measure .s-tap > [hidden] { display: inline !important; }
+.s-tree.s-vert .s-node.s-tap { width: 100%; }
+.s-all-row { display: flex; justify-content: center; }
+.s-all { font: inherit; font-size: var(--t-xs); font-weight: 650; color: var(--ink-2); background: none; border: 0; min-height: 44px; padding: 0 14px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .s-l0 { background: var(--accent-soft); border-style: solid; }
 .s-diag { margin: 0 auto; }
 .s-scroll { overflow-x: auto; }
@@ -1173,7 +1186,7 @@ a.tile:active { transform: scale(.97); }
 <script src="vendor/cloud.js?v=2f85d54d33"></script>
 <script src="assets/odmeny.js?v=1814fa5e94"></script>
 <script src="assets/odmeny-pravo.js?v=36e06d5351"></script>
-<script src="assets/grafy.js?v=c14c172533"></script>
+<script src="assets/grafy.js?v=9a52bc244b"></script>
 <script src="app.js?v=fa09abbc60"></script>
 
 </body>
