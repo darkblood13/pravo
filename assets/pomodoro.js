@@ -46,8 +46,8 @@ html:not(.ready) .pomo, .auth-open .pomo, .pomo.is-off { display: none; }
 .pomo-bubble .pb-disc { position: absolute; left: 0; top: 0; width: 72px; height: 72px; border-radius: 50%; background: var(--pm-card); border: 2px solid var(--pm-edge); box-shadow: var(--pm-shadow); transition: transform .18s cubic-bezier(.23, 1, .32, 1); }
 .pomo-bubble:hover .pb-disc { transform: scale(1.05) rotate(-3deg); }
 .pomo-bubble:active .pb-disc { transform: scale(.96); }
-.pomo-bubble .pb-ring { position: absolute; inset: 0; width: 72px; height: 72px; transform: rotate(-90deg); }
-.pomo-bubble .pb-face { position: absolute; left: 12px; top: 10px; width: 48px; height: 48px; }
+.pomo-bubble .pb-ring { position: absolute; left: -2px; top: -2px; width: 72px; height: 72px; transform: rotate(-90deg); } /* -2px = rámeček disku, ať je kroužek soustředný */
+.pomo-bubble .pb-face { position: absolute; left: calc(50% - 24px); top: calc(50% - 24px); width: 48px; height: 48px; }
 .pomo-bubble .pb-time { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); padding: 2px 9px; border-radius: 999px; background: var(--pm); color: var(--pm-on); font-size: 12.5px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: .02em; box-shadow: 0 3px 8px color-mix(in srgb, var(--pm) 35%, transparent); white-space: nowrap; }
 .pomo.is-ding .pomo-bubble .pb-disc { animation: pomoDing .9s ease-in-out infinite; }
 @keyframes pomoDing { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-12deg) scale(1.06); } 40% { transform: rotate(10deg) scale(1.06); } 60% { transform: rotate(-6deg); } 80% { transform: rotate(4deg); } }
@@ -287,13 +287,16 @@ html:not(.ready) .pomo, .auth-open .pomo, .pomo.is-off { display: none; }
     root.style.left = S.x + 'px';
     root.style.top = S.y + 'px';
   }
-  // při rozbalení/sbalení drž pravý horní roh na místě, ať widget neodskočí
+  // rozbalení: karta se otevře u bubliny (pravý horní roh na místě); sbalení: bublina se vrátí přesně tam, kde byla před otevřením
   function toggleOpen(open) {
     const r = root.getBoundingClientRect();
+    if (open) { S.bx = S.x; S.by = S.y; }
     S.open = open;
     if (open) root.classList.remove('is-ding');
     render();
-    place(r.right - root.offsetWidth, r.top);
+    if (open) place(r.right - root.offsetWidth, r.top);
+    else if (S.bx != null && S.by != null) place(S.bx, S.by);
+    else place(null, null);
     save();
     if (open) $('.pomo-go').focus({ preventScroll: true }); else bubble.focus({ preventScroll: true });
   }
@@ -343,7 +346,7 @@ html:not(.ready) .pomo, .auth-open .pomo, .pomo.is-off { display: none; }
     else if (act === 'skip') finish(true);
     else if (act === 'min') toggleOpen(false);
     else if (act === 'set') { setBox.hidden = !setBox.hidden; a.setAttribute('aria-expanded', String(!setBox.hidden)); place(S.x, S.y); }
-    else if (act === 'home') { place(null, null); save(); }
+    else if (act === 'home') { S.bx = S.by = null; place(null, null); save(); }
   });
   function setVal(k, v) {
     v = Math.round(Number(v));
@@ -365,6 +368,8 @@ html:not(.ready) .pomo, .auth-open .pomo, .pomo.is-off { display: none; }
   document.addEventListener('visibilitychange', tick);
   // skrytý widget (načítání, přihlášení, vypnuto) má nulovou velikost: umístit ho až ve chvíli, kdy se objeví
   if (window.ResizeObserver) new ResizeObserver(() => place(S.x, S.y)).observe(root);
+  // jistota i bez vykreslování (skrytá záložka): aplikace se odkryje přidáním třídy na <html> (ready, auth-open)
+  new MutationObserver(() => place(S.x, S.y)).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
   /* ---------- rozhraní pro aplikaci: vypínač v Nastavení, tlačítko v novinkách ---------- */
   let enabled = true;
