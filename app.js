@@ -321,7 +321,7 @@
   function closeAuth() { $('.auth-screen')?.remove(); document.documentElement.classList.remove('auth-open'); }
   async function onUser(user) {
     if (!user) {
-      trackFlush(); clearTimeout(Sync.timer); Sync.uid = null; Sync.email = ''; Sync.loaded = false; Admin.ok = null;
+      trackFlush(); clearTimeout(Sync.timer); Sync.uid = null; Sync.email = ''; Sync.loaded = false; Admin.ok = null; Gift.email = null; Gift.got = [];
       S = blank(); applyTheme(); setSync(false, 'Nepřihlášeno');
       $('#main')?.replaceChildren(); authScreen(); appReady();
       return;
@@ -340,6 +340,7 @@
     await pushRemote();
     Sync.loaded = true;
     applyTheme(); if (!/^(kviz|test|karticky)/.test(location.hash.slice(1))) route();
+    giftCheck();
   }
   function initSync() {
     if (!window.KurzCloud) { setSync(false); return; }
@@ -494,8 +495,36 @@
   }
 
   // ---------- rewards: badges unlock profile pictures and backgrounds ----------
-  const AV_NAME = { 'sova-soudkyne': 'Sova soudkyně', kachnicka: 'Kachnička s průkazem', 'liska-podnikatelka': 'Liška podnikatelka', vcelka: 'Včelka s kravatou', lev: 'Lvíček', veverka: 'Veverka s oříškem', bobr: 'Bobr stavitel', papousek: 'Papoušek s brkem', slon: 'Sloník se svitkem', 'pejsek-hlidac': 'Pejsek hlídač', mysicka: 'Myška notářka', jezevec: 'Jezevec detektiv', holubice: 'Holubice smíru', mikrofon: 'Mikrofonek', kladivko: 'Kladívko', vahy: 'Zlaté váhy', 'dracek-paragraf': 'Dráček s paragrafem', kocka: 'Kočička', zajic: 'Zajíček', medvidek: 'Medvídek', kuratko: 'Kuřátko', jezek: 'Ježek', panda: 'Panda', koala: 'Koala', sova: 'Sova', liska: 'Liška', vlastovka: 'Vlaštovka', tucnak: 'Tučňák', zirafa: 'Žirafa', zelva: 'Želvička', krystal: 'Krystal', glob: 'Zeměkoule', balon: 'Balón', dracek: 'Dráček', jednorozec: 'Jednorožec', motyl: 'Motýlek', delfin: 'Delfín', mesic: 'Měsíček' };
+  const AV_NAME = { 'sova-soudkyne': 'Sova soudkyně', kachnicka: 'Kachnička s průkazem', 'liska-podnikatelka': 'Liška podnikatelka', vcelka: 'Včelka s kravatou', lev: 'Lvíček', veverka: 'Veverka s oříškem', bobr: 'Bobr stavitel', papousek: 'Papoušek s brkem', slon: 'Sloník se svitkem', 'pejsek-hlidac': 'Pejsek hlídač', mysicka: 'Myška notářka', jezevec: 'Jezevec detektiv', holubice: 'Holubice smíru', mikrofon: 'Mikrofonek', kladivko: 'Kladívko', vahy: 'Zlaté váhy', 'dracek-paragraf': 'Dráček s paragrafem', kocka: 'Kočička', zajic: 'Zajíček', medvidek: 'Medvídek', kuratko: 'Kuřátko', jezek: 'Ježek', panda: 'Panda', koala: 'Koala', sova: 'Sova', liska: 'Liška', vlastovka: 'Vlaštovka', tucnak: 'Tučňák', zirafa: 'Žirafa', zelva: 'Želvička', krystal: 'Krystal', glob: 'Zeměkoule', balon: 'Balón', dracek: 'Dráček', jednorozec: 'Jednorožec', motyl: 'Motýlek', delfin: 'Delfín', mesic: 'Měsíček', 'kocour-mesic': 'Kocourek s měsíčkem' };
   const AV_FREE = ['kocka', 'zajic', 'medvidek', 'kuratko'];
+  // exclusive gifts for one account: only the SHA-256 of its e-mail is kept here, the address itself never goes on the public web
+  const GIFTS = [{ id: 'dar-kocour-mesic', av: 'kocour-mesic', h: '5e54c9ea6e3bb5977e3dc4ae3a1eaec31c61b5a9005f594bf1019620d642e975', name: 'Dárek jen pro tebe', how: 'Exkluzivní profilovka, kterou má jen tvůj účet.' }];
+  const Gift = { email: null, got: [] };
+  async function checkGifts() {
+    const email = (Sync.email || '').trim().toLowerCase();
+    if (email === Gift.email) return Gift.got;
+    Gift.email = email; Gift.got = [];
+    if (!email || !window.crypto || !crypto.subtle) return Gift.got;
+    try {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email));
+      const hex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+      if (Gift.email === email) Gift.got = GIFTS.filter((g) => g.h === hex);
+    } catch (e) { /* ignore */ }
+    return Gift.got;
+  }
+  // after sign-in: unlock the gift and announce it once (when no other window is open)
+  function giftCheck(tries) {
+    checkGifts().then((got) => {
+      if (!got.length || !Sync.uid) return;
+      applyTheme(); if (location.hash === '#profil') route();
+      S.seen = S.seen || {};
+      const fresh = got.filter((g) => !S.seen[g.id]);
+      if (!fresh.length) return;
+      if ($('.modal') || $('.reward-modal') || $('.auth-screen')) { if ((tries || 0) < 40) setTimeout(() => giftCheck((tries || 0) + 1), 1500); return; }
+      for (const g of fresh) S.seen[g.id] = Date.now();
+      save(); celebrate(fresh.map((g) => ({ ...g, gift: true })));
+    });
+  }
   const TOPIC_AV = { 'm1-pravo': 'sova-soudkyne', 'm2-osoby': 'kachnicka', 'm2-podnikani': 'liska-podnikatelka', 'm3-korporace': 'vcelka', 'm3-spolecnosti': 'lev', 'm4-veci': 'veverka', 'm4-vecnaprava': 'bobr', 'm5-jednani': 'papousek', 'm6-zavazky': 'slon', 'm6-zajisteni': 'pejsek-hlidac', 'm6-smlouvy': 'mysicka', 'm7-odpovednost': 'jezevec', 'm7-spory': 'holubice' };
   const MOD_BG = { 1: 'sloupy', 2: 'praha', 3: 'mramor', 4: 'pergamen', 5: 'kladivko', 6: 'olivy', 7: 'vahy' };
   // backgrounds are whole generated pictures (assets/bg/<id>.webp, thumbnail <id>-mini.webp); l/d = page tint in light/dark,
@@ -585,7 +614,7 @@
   const rewardName = (b) => (b.av ? 'profilovka ' + AV_NAME[b.av] : 'pozadí ' + bgById(b.bg).name);
   function unlocked() {
     const got = earnedOf(rewardCtx(S));
-    return { av: new Set([...AV_FREE, ...got.filter((b) => b.av).map((b) => b.av)]), bg: new Set(['', ...got.filter((b) => b.bg).map((b) => b.bg)]) };
+    return { av: new Set([...AV_FREE, ...Gift.got.map((g) => g.av), ...got.filter((b) => b.av).map((b) => b.av)]), bg: new Set(['', ...got.filter((b) => b.bg).map((b) => b.bg)]) };
   }
   // the nearest locked badge (by how far along it is), for "next reward" hints
   function nextBadge(x) {
@@ -714,7 +743,7 @@
       : h('button', { class: 'btn accent', type: 'button', onclick: () => { setProf('bg', first.bg); close(); toast('Pozadí nastaveno'); } }, 'Použít pozadí');
     const m = h('div', { class: 'reward-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Nová odměna' },
       h('div', { class: 'reward-card' }, confetti(),
-        h('span', { class: 'eyebrow' }, n > 1 ? `${n} ${plural(n, 'nová odměna', 'nové odměny', 'nových odměn')}` : 'Nová odměna'),
+        h('span', { class: 'eyebrow' }, first.gift ? 'Exkluzivní dárek' : n > 1 ? `${n} ${plural(n, 'nová odměna', 'nové odměny', 'nových odměn')}` : 'Nová odměna'),
         h('div', { class: 'reward-hero' }, rewardEl(first, 'xl')),
         h('h2', null, first.name),
         h('p', null, first.how),
@@ -784,7 +813,7 @@
         h('span', { class: 'muted' }, hide ? 'Přijdeš na ni časem.' : b.how),
         got ? h('span', { class: 'got-l' }, icon('check'), 'získáno') : (max > 1 && !hide ? h('div', { class: 'bar' }, h('i', { style: `width:${Math.min(100, (v / max) * 100)}%` })) : null));
     };
-    const avGrid = h('div', { class: 'pick-grid' }, [...AV_FREE, ...B.filter((b) => b.av).map((b) => b.av)].map((id) => {
+    const avGrid = h('div', { class: 'pick-grid' }, [...Gift.got.map((g) => g.av), ...AV_FREE, ...B.filter((b) => b.av).map((b) => b.av)].map((id) => {
       const ok = U.av.has(id), b = B.find((y) => y.av === id), hide = b && b.secret && !ok;
       return h('button', { type: 'button', class: 'pick', 'aria-pressed': String(prof.av === id), disabled: !ok, title: ok ? AV_NAME[id] : hide ? 'Tajná odměna' : 'Odemkne se: ' + b.how,
         onclick: () => { setProf('av', prof.av === id ? '' : id); route(); } }, hide ? h('span', { class: 'av av-md av-secret' }, '?') : avatarEl(id, 'md'), h('span', null, hide ? '???' : AV_NAME[id]), ok ? null : h('span', { class: 'lock' }, icon('lock')));
