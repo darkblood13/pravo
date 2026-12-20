@@ -1,4 +1,4 @@
-/* Pomodoro: plovoucí, přesouvatelný časovač na učení (zatím jen lokální test).
+/* Pomodoro: plovoucí, přesouvatelný časovač na učení. Zapíná/vypíná se v Nastavení (S.settings.pomodoro přes window.Pomodoro.enable).
    Samostatný modul: vloží si vlastní CSS a DOM, stav drží v localStorage 'pravo-pomodoro'.
    Čas se počítá z koncového okamžiku (endAt), takže běží dál i v pozadí a po obnovení stránky. */
 (function () {
@@ -27,19 +27,17 @@
 
   /* ---------- vzhled ---------- */
   const css = `
-.pomo { --pm: #e8457a; --pm-body: #ff7aa2; --pm-soft: #ffe1ea; --pm-ink: #6e2440; --pm-ink2: #a35a74;
-  --pm-card: linear-gradient(165deg, #fff7fa 0%, #ffe9f0 100%); --pm-edge: #fff; --pm-track: #ffd3e0; --pm-chip: #fff;
-  --pm-shadow: 0 14px 40px rgba(214, 72, 120, .25), 0 3px 10px rgba(214, 72, 120, .14);
+/* barvy z motivu aplikace (--accent, --surface, --ink…), takže se přizpůsobí zvolenému pozadí i tmavému vzhledu */
+.pomo { --pm: var(--accent, #ad5872); --pm-on: var(--accent-ink, #fff);
+  --pm-body: color-mix(in srgb, var(--pm) 62%, #fff); --pm-soft: color-mix(in srgb, var(--pm) 13%, transparent); --pm-track: color-mix(in srgb, var(--pm) 24%, transparent);
+  --pm-ink: var(--ink, #3a2128); --pm-ink2: var(--ink-2, #7a5560); --pm-chip: var(--surface, #fff); --pm-edge: var(--glass-edge, #fff);
+  --pm-card: linear-gradient(165deg, var(--surface, #fff) 0%, color-mix(in srgb, var(--surface, #fff) 86%, var(--pm)) 100%);
+  --pm-shadow: var(--glass-shadow, 0 14px 40px rgba(0, 0, 0, .2));
   position: fixed; left: 0; top: 0; z-index: 55; font-family: var(--f-display, ui-rounded, system-ui, sans-serif); color: var(--pm-ink);
   -webkit-tap-highlight-color: transparent; }
-.pomo[data-mode="short"] { --pm: #ef6680; --pm-body: #ff9db1; --pm-soft: #ffe6e6; --pm-track: #ffd8dd; }
-.pomo[data-mode="long"] { --pm: #a565dc; --pm-body: #d3a6ff; --pm-soft: #f1e4ff; --pm-track: #e7d3fb; }
-:root[data-theme="dark"] .pomo { --pm-ink: #ffe3ec; --pm-ink2: #e0a8bb; --pm-card: linear-gradient(165deg, #4a2a38 0%, #35202a 100%);
-  --pm-edge: rgba(255, 190, 212, .28); --pm-track: rgba(255, 170, 200, .2); --pm-soft: rgba(255, 150, 190, .16); --pm-chip: #4a2a38;
-  --pm-shadow: 0 14px 40px rgba(0, 0, 0, .45), 0 3px 10px rgba(0, 0, 0, .3); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pomo { --pm-ink: #ffe3ec; --pm-ink2: #e0a8bb;
-  --pm-card: linear-gradient(165deg, #4a2a38 0%, #35202a 100%); --pm-edge: rgba(255, 190, 212, .28); --pm-track: rgba(255, 170, 200, .2);
-  --pm-soft: rgba(255, 150, 190, .16); --pm-chip: #4a2a38; --pm-shadow: 0 14px 40px rgba(0, 0, 0, .45), 0 3px 10px rgba(0, 0, 0, .3); } }
+.pomo[data-mode="short"] { --pm: color-mix(in oklch, var(--accent, #ad5872) 68%, var(--ok, #3c8a66)); }
+.pomo[data-mode="long"] { --pm: var(--deep, #6b3446); }
+html:not(.ready) .pomo, .auth-open .pomo, .pomo.is-off { display: none; }
 .pomo button { font: inherit; color: inherit; cursor: pointer; }
 .pomo :focus-visible { outline: 3px solid var(--pm); outline-offset: 2px; }
 
@@ -50,7 +48,7 @@
 .pomo-bubble:active .pb-disc { transform: scale(.96); }
 .pomo-bubble .pb-ring { position: absolute; inset: 0; width: 72px; height: 72px; transform: rotate(-90deg); }
 .pomo-bubble .pb-face { position: absolute; left: 12px; top: 10px; width: 48px; height: 48px; }
-.pomo-bubble .pb-time { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); padding: 2px 9px; border-radius: 999px; background: var(--pm); color: #fff; font-size: 12.5px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: .02em; box-shadow: 0 3px 8px rgba(214, 72, 120, .3); white-space: nowrap; }
+.pomo-bubble .pb-time { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); padding: 2px 9px; border-radius: 999px; background: var(--pm); color: var(--pm-on); font-size: 12.5px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: .02em; box-shadow: 0 3px 8px color-mix(in srgb, var(--pm) 35%, transparent); white-space: nowrap; }
 .pomo.is-ding .pomo-bubble .pb-disc { animation: pomoDing .9s ease-in-out infinite; }
 @keyframes pomoDing { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-12deg) scale(1.06); } 40% { transform: rotate(10deg) scale(1.06); } 60% { transform: rotate(-6deg); } 80% { transform: rotate(4deg); } }
 
@@ -61,7 +59,7 @@
 @keyframes pomoPop { from { opacity: 0; transform: scale(.92); } }
 .pomo-head { display: flex; align-items: center; gap: 6px; padding: 10px 10px 6px 12px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .pomo.is-drag .pomo-head, .pomo.is-drag .pomo-bubble { cursor: grabbing; }
-.pomo.is-drag .pomo-card, .pomo.is-drag .pb-disc { box-shadow: 0 22px 50px rgba(214, 72, 120, .34), 0 4px 12px rgba(214, 72, 120, .18); }
+.pomo.is-drag .pomo-card, .pomo.is-drag .pb-disc { box-shadow: 0 22px 50px color-mix(in srgb, var(--pm) 34%, transparent), 0 4px 12px color-mix(in srgb, var(--pm) 18%, transparent); }
 .pomo-grip { width: 10px; height: 16px; flex: none; opacity: .45; background: radial-gradient(circle, currentColor 1.3px, transparent 1.6px) 0 0 / 5px 5px; }
 .pomo-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; font-weight: 750; font-size: 15px; }
 .pomo-title svg { width: 14px; height: 14px; color: var(--pm); flex: none; }
@@ -72,7 +70,7 @@
 
 .pomo-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 2px 12px 0; padding: 4px; border-radius: 999px; background: var(--pm-soft); }
 .pomo-tabs button { border: 0; border-radius: 999px; padding: 6px 4px; background: transparent; font-size: 12px; font-weight: 700; color: var(--pm-ink2); white-space: nowrap; transition: background-color .2s, color .2s; }
-.pomo-tabs button[aria-selected="true"] { background: var(--pm-chip); color: var(--pm); box-shadow: 0 2px 6px rgba(214, 72, 120, .16); }
+.pomo-tabs button[aria-selected="true"] { background: var(--pm-chip); color: var(--pm); box-shadow: 0 2px 6px color-mix(in srgb, var(--pm) 18%, transparent); }
 
 .pomo-dial { position: relative; width: 176px; height: 176px; margin: 12px auto 4px; }
 .pomo-dial > svg { width: 100%; height: 100%; transform: rotate(-90deg); }
@@ -89,7 +87,7 @@
 .pomo-dots i.on { background: var(--pm); transform: scale(1.1); }
 
 .pomo-ctrl { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 12px 12px 6px; }
-.pomo-go { min-width: 120px; height: 46px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--pm); color: #fff !important; font-weight: 800; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; box-shadow: 0 6px 16px color-mix(in srgb, var(--pm) 45%, transparent), inset 0 -3px 0 rgba(0, 0, 0, .1); transition: transform .12s, background-color .3s; }
+.pomo-go { min-width: 120px; height: 46px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--pm); color: var(--pm-on) !important; font-weight: 800; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; box-shadow: 0 6px 16px color-mix(in srgb, var(--pm) 45%, transparent), inset 0 -3px 0 rgba(0, 0, 0, .1); transition: transform .12s, background-color .3s; }
 .pomo-go:active { transform: scale(.96); }
 .pomo-go svg { width: 16px; height: 16px; }
 .pomo-ctrl .pomo-ib { width: 40px; height: 40px; background: var(--pm-soft); color: var(--pm); }
@@ -125,7 +123,7 @@
     <path d="M32 14v-5" stroke="#5fb98a" stroke-width="3" stroke-linecap="round"/>
     <ellipse cx="32" cy="38" rx="23" ry="21" fill="var(--pm-body)"/>
     <ellipse cx="22" cy="28" rx="6" ry="3.6" fill="#fff" opacity=".55" transform="rotate(-25 22 28)"/>
-    <ellipse cx="19" cy="44" rx="4.2" ry="2.6" fill="#ff4f86" opacity=".35"/><ellipse cx="45" cy="44" rx="4.2" ry="2.6" fill="#ff4f86" opacity=".35"/>
+    <ellipse cx="19" cy="44" rx="4.2" ry="2.6" fill="var(--pm)" opacity=".4"/><ellipse cx="45" cy="44" rx="4.2" ry="2.6" fill="var(--pm)" opacity=".4"/>
     <g class="pf-eyes pf-work" fill="#4a1a2c"><circle cx="24.5" cy="39" r="3"/><circle cx="39.5" cy="39" r="3"/><circle cx="25.6" cy="37.8" r="1" fill="#fff"/><circle cx="40.6" cy="37.8" r="1" fill="#fff"/></g>
     <g class="pf-eyes pf-short" fill="none" stroke="#4a1a2c" stroke-width="2.4" stroke-linecap="round"><path d="M21 40q3.5-4 7 0M36 40q3.5-4 7 0"/></g>
     <g class="pf-eyes pf-long" fill="none" stroke="#4a1a2c" stroke-width="2.4" stroke-linecap="round"><path d="M21 39.5h7M36 39.5h7"/><path d="M50 20h5l-5 5h5" stroke-width="1.8" opacity=".7"/></g>
@@ -281,6 +279,7 @@
     return { x0: m, y0: m, x1: Math.max(m, window.innerWidth - w - m), y1: Math.max(m, bottom - h - m) };
   }
   function place(x, y) {
+    if (!root.offsetWidth) return; // skrytý: poloha zůstane uložená
     const b = bounds();
     if (x == null || y == null) { x = b.x1 - 8; y = b.y1 - 8; }
     S.x = Math.round(Math.min(Math.max(x, b.x0), b.x1));
@@ -364,6 +363,22 @@
   card.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); toggleOpen(false); } });
   window.addEventListener('resize', () => place(S.x, S.y));
   document.addEventListener('visibilitychange', tick);
+  // skrytý widget (načítání, přihlášení, vypnuto) má nulovou velikost: umístit ho až ve chvíli, kdy se objeví
+  if (window.ResizeObserver) new ResizeObserver(() => place(S.x, S.y)).observe(root);
+
+  /* ---------- rozhraní pro aplikaci: vypínač v Nastavení, tlačítko v novinkách ---------- */
+  let enabled = true;
+  window.Pomodoro = {
+    enable(on) {
+      on = on !== false;
+      if (on === enabled) return;
+      enabled = on;
+      root.classList.toggle('is-off', !on);
+      if (!on && S.running) pause();
+      if (on) place(S.x, S.y);
+    },
+    open() { if (enabled && !S.open) toggleOpen(true); },
+  };
 
   render();
   place(S.x, S.y);

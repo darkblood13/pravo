@@ -261,6 +261,38 @@
       block(mine),
       h('details', { class: 'old-import' }, h('summary', null, 'Jiné zařízení'), ...others.map(block)));
   }
+  // ---------- "Co je nového": po otevření aplikace jednou ukáže nejnovější zveřejněnou novinku ----------
+  // Nová položka jde na začátek. Ukáže se jen se zverejnit: true; o zveřejnění rozhoduje u každé verze uživatel.
+  const NEWS = [
+    { id: '2026-12-20-pomodoro', zverejnit: true, date: '20. 12. 2026', title: 'Nově: pomodoro časovač', items: [
+      ['🍅', 'Pomodoro časovač', 'Vpravo dole je rajčátko. Klepni na něj a spusť 25 minut učení, pak přijde pauza. Délku učení i pauz si nastavíš pod ozubeným kolečkem.'],
+      ['✋', 'Dej si ho, kam chceš', 'Rajčátko i otevřený časovač přetáhneš kamkoli na obrazovce. Barvy se řídí pozadím, které máš zvolené.'],
+      ['⚙️', 'Nechceš ho? Vypni ho', 'V Nastavení přepni Pomodoro časovač na vypnutý.'],
+      ['📱', 'iPad na šířku', 'Boční panel je teď přes celou výšku obrazovky a nic se v něm neposouvá.'],
+    ] },
+  ];
+  const NEWS_KEY = 'pravo-novinky';
+  function maybeNews() {
+    const n = NEWS.find((x) => x.zverejnit);
+    if (!n || $('.modal') || $('.auth-screen')) return false;
+    let seen = ''; try { seen = localStorage.getItem(NEWS_KEY) || ''; } catch (e) { /* ignore */ }
+    if (seen === n.id) return false;
+    const close = () => { try { localStorage.setItem(NEWS_KEY, n.id); } catch (e) { /* ignore */ } modal.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const tryIt = n.id.includes('pomodoro') && window.Pomodoro && S.settings.pomodoro !== false;
+    const modal = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'news-title' },
+      h('div', { class: 'card stack modal-card news-card' },
+        h('span', { class: 'eyebrow' }, 'Co je nového · ' + n.date),
+        h('h2', { id: 'news-title' }, n.title),
+        h('ul', { class: 'news-list' }, n.items.map(([ic, t, d]) => h('li', null, h('span', { class: 'news-ic', 'aria-hidden': 'true' }, ic), h('div', null, h('b', null, t), h('p', null, d))))),
+        h('div', { class: 'row', style: 'flex-wrap:wrap;gap:8px' },
+          tryIt ? h('button', { class: 'btn primary', type: 'button', onclick: () => { close(); window.Pomodoro.open(); } }, 'Vyzkoušet pomodoro') : null,
+          h('button', { class: 'btn', type: 'button', onclick: close }, 'Rozumím'))));
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+    document.addEventListener('keydown', onKey);
+    document.body.append(modal);
+    return true;
+  }
   function maybeInstallTip() {
     let seen = false; try { seen = !!localStorage.getItem('pravo-install-tip'); } catch (e) { /* ignore */ }
     if (seen || isStandalone() || $('.modal')) return;
@@ -302,7 +334,7 @@
     const legacy = readLocal(LS_KEY);
     if (legacy) { S = merge(S, legacy); try { localStorage.removeItem(LS_KEY); } catch (e) { /* ignore */ } }
     closeAuth(); applyTheme(); route(); appReady();
-    setTimeout(maybeInstallTip, 900);
+    setTimeout(() => { if (!maybeNews()) maybeInstallTip(); }, 900);
     trackFlush(true); // the account shows up in the overview (e-mail, since when) even before any time is counted
     setSync(false, 'Načítám z účtu…');
     await pushRemote();
@@ -1873,6 +1905,7 @@
     const look = signedOut() ? readLook() : null;
     const t = look ? look.theme : S.settings.theme; if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme');
     document.documentElement.setAttribute('data-glass', S.settings.glass === 'frost' ? 'frost' : 'clear');
+    if (window.Pomodoro) window.Pomodoro.enable(S.settings.pomodoro !== false);
     applyProfile();
   }
   function viewSettings(main) {
@@ -1895,7 +1928,8 @@
         h('div', { class: 'field' }, h('label', { for: 'set-new' }, 'Nových kartiček denně (nejméně)'), per,
           newPerDay() > (S.settings.newPerDay || 25) ? h('span', { class: 'muted', style: 'font-size:var(--t-xs)' }, `Podle data testu kurz dnes pustí až ${newPerDay()} nových kartiček, aby do testu přišly na řadu všechny.`) : null),
         segField('Vzhled', [['system', 'podle systému'], ['light', 'světlý'], ['dark', 'tmavý']], S.settings.theme || 'system', (v) => { S.settings.theme = v; S.sT = Date.now(); applyTheme(); save(); }),
-        segField('Sklo', [['clear', 'průhledné'], ['frost', 'matné']], S.settings.glass === 'frost' ? 'frost' : 'clear', (v) => { S.settings.glass = v; S.sT = Date.now(); applyTheme(); save(); })),
+        segField('Sklo', [['clear', 'průhledné'], ['frost', 'matné']], S.settings.glass === 'frost' ? 'frost' : 'clear', (v) => { S.settings.glass = v; S.sT = Date.now(); applyTheme(); save(); }),
+        segField('Pomodoro časovač', [['on', 'zapnutý'], ['off', 'vypnutý']], S.settings.pomodoro === false ? 'off' : 'on', (v) => { S.settings.pomodoro = v === 'on'; S.sT = Date.now(); applyTheme(); save(); toast(v === 'on' ? 'Pomodoro zapnuté' : 'Pomodoro vypnuté'); })),
       Sync.uid ? h('div', { class: 'card stack' }, h('h3', null, 'Účet'),
         h('p', null, 'E-mail účtu: ', h('b', null, Sync.email)),
         h('p', { class: 'muted' }, 'Pokrok se ukládá do účtu a po přihlášení je stejný na každém zařízení.'),
@@ -2562,7 +2596,7 @@
       if (a && !e.defaultPrevented && a.getAttribute('href') === (location.hash || '#domu')) { e.preventDefault(); route(); }
     });
     if (window.topojson) loadWorld().then(registerMapQuestions).catch(() => {});
-    if (window.KurzCloud) { const b = $('#boot'); if (b) b.textContent = 'Přihlašování…'; initSync(); } else { Sync.loaded = true; route(); setSync(false); appReady(); }
+    if (window.KurzCloud) { const b = $('#boot'); if (b) b.textContent = 'Přihlašování…'; initSync(); } else { Sync.loaded = true; route(); setSync(false); appReady(); setTimeout(maybeNews, 900); }
   }
   // Safari ignores user-scalable=no: stop page pinch-zoom here (the map handles its own two-finger zoom via touch events)
   for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (x) => { if (!(x.target.closest && x.target.closest('.map-box'))) x.preventDefault(); }, { passive: false });
