@@ -85,8 +85,9 @@
     IDX.oralList = Object.values(IDX.oral).sort((a, b) => a.n - b.n);
   }
   const topicById = (id) => (id === 'mapa' ? MAPTOPIC : C.topics.find((t) => t.id === id));
-  const SHORT = { 'm1-pravo': 'Právo a prameny', 'm2-osoby': 'Osoby', 'm2-podnikani': 'Podnikání a rejstříky', 'm3-korporace': 'Korporace obecně', 'm3-spolecnosti': 'Obchodní společnosti', 'm4-veci': 'Věci a cenné papíry', 'm4-vecnaprava': 'Věcná práva', 'm5-jednani': 'Právní jednání', 'm6-zavazky': 'Závazky', 'm6-zajisteni': 'Zajištění a zánik', 'm6-smlouvy': 'Smlouvy', 'm7-odpovednost': 'Odpovědnost', 'm7-spory': 'Soudy a spory' };
-  const MODNAME = { 1: 'Základy práva', 2: 'Osoby a podnikání', 3: 'Obchodní korporace', 4: 'Věci a věcná práva', 5: 'Právní jednání', 6: 'Závazky a smlouvy', 7: 'Odpovědnost a spory' };
+  const SHORT = { 'm1-pravo': 'Právo a prameny', 'm2-osoby': 'Osoby', 'm2-podnikani': 'Podnikání a rejstříky', 'm3-korporace': 'Korporace obecně', 'm3-spolecnosti': 'Obchodní společnosti', 'm4-veci': 'Věci a cenné papíry', 'm4-vecnaprava': 'Věcná práva', 'm5-jednani': 'Právní jednání', 'm6-zavazky': 'Závazky', 'm6-zajisteni': 'Zajištění a zánik', 'm6-smlouvy': 'Smlouvy', 'm7-odpovednost': 'Odpovědnost', 'm7-spory': 'Soudy a spory', 'm8-skutecny': 'Skutečný test', 'm8-master': 'Master 5–7' };
+  const REAL_TOPIC = 'm8-skutecny'; // otázky ze skutečného testu; v testu nanečisto jsou v C.bank (real: true)
+  const MODNAME = { 1: 'Základy práva', 2: 'Osoby a podnikání', 3: 'Obchodní korporace', 4: 'Věci a věcná práva', 5: 'Právní jednání', 6: 'Závazky a smlouvy', 7: 'Odpovědnost a spory', 8: 'Na test' };
   const modLabel = (m) => 'Modul ' + m + (MODNAME[m] ? ' · ' + MODNAME[m] : '');
   const short = (t) => SHORT[t.id] || t.title;
 
@@ -265,6 +266,12 @@
   // ---------- "Co je nového": po otevření aplikace jednou ukáže nejnovější zveřejněnou novinku ----------
   // Nová položka jde na začátek. Ukáže se jen se zverejnit: true; o zveřejnění rozhoduje u každé verze uživatel.
   const NEWS = [
+    { id: '2026-12-21-na-test', zverejnit: true, date: '21. 12. 2026', title: 'Nově: modul Na test', cta: { label: 'Otevřít skutečný test', href: '#tema-m8-skutecny' }, items: [
+      ['🎯', 'Skutečný test 12/2026', '32 otázek, které studenti zapsali ze skutečného průběžného testu. Všechny termíny měly skoro stejných 25 otázek. U každé je správná odpověď, proč platí a na co si dát pozor.'],
+      ['📝', 'Generálka ze skutečných otázek', 'V testu nanečisto vyber Otázky → „skutečný test 12/2026“ a spustíš všech 32 otázek najednou.'],
+      ['🧠', 'Master opakování: moduly 5–7', 'Jednání, závazky, smlouvy, odpovědnost a soudy na jednom místě: rozdíly v tabulkách, hesla jedním slovem, lhůty a chytáky. Zvládneš to za hodinu až hodinu a půl.'],
+      ['⚠️', 'Znění je podle studentů', 'Otázky jsou zapsané zpaměti, takže se od testu můžou mírně lišit. Kde se studenti neshodli, je to u otázky napsané.'],
+    ] },
     { id: '2026-12-20-pomodoro', zverejnit: true, date: '20. 12. 2026', title: 'Nově: pomodoro časovač', items: [
       ['🍅', 'Pomodoro časovač', 'Vpravo dole je rajčátko. Klepni na něj a spusť 25 minut učení, pak přijde pauza. Délku učení i pauz si nastavíš pod ozubeným kolečkem.'],
       ['✋', 'Dej si ho, kam chceš', 'Rajčátko i otevřený časovač přetáhneš kamkoli na obrazovce. Barvy se řídí pozadím, které máš zvolené.'],
@@ -288,6 +295,7 @@
         h('ul', { class: 'news-list' }, n.items.map(([ic, t, d]) => h('li', null, h('span', { class: 'news-ic', 'aria-hidden': 'true' }, ic), h('div', null, h('b', null, t), h('p', null, d))))),
         h('div', { class: 'row', style: 'flex-wrap:wrap;gap:8px' },
           tryIt ? h('button', { class: 'btn primary', type: 'button', onclick: () => { close(); window.Pomodoro.open(); } }, 'Vyzkoušet pomodoro') : null,
+          n.cta ? h('a', { class: 'btn primary', href: n.cta.href, onclick: () => close() }, n.cta.label) : null,
           h('button', { class: 'btn', type: 'button', onclick: close }, 'Rozumím'))));
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
     document.addEventListener('keydown', onKey);
@@ -607,9 +615,9 @@
       { id: 'perfekt-5', name: 'Pět v řadě', how: 'Pět ověření lekcí po sobě na 100 %.', bg: 'srdicka', p: (x) => [x.maxRun, 5] },
       { id: 'perfekt-10', name: 'Deset perfektních', how: 'Deset ověření lekcí na 100 % (nemusí jít po sobě).', bg: 'hvezdy', p: (x) => [x.perfect, 10] },
       { id: 'test-1', name: 'První test', how: 'Udělej první test tématu.', bg: 'mata', p: (x) => [x.topicTests, 1] },
-      ...C.topics.map((t) => ({ id: 'tema-' + t.id, name: short(t), how: `Test tématu ${short(t)} aspoň na ${PASS} %.`, av: TOPIC_AV[t.id], p: (x) => one(x.P.topic[t.id].passed) })),
+      ...C.topics.filter((t) => TOPIC_AV[t.id]).map((t) => ({ id: 'tema-' + t.id, name: short(t), how: `Test tématu ${short(t)} aspoň na ${PASS} %.`, av: TOPIC_AV[t.id], p: (x) => one(x.P.topic[t.id].passed) })),
       { id: 'tema-100', name: 'Plný počet', how: 'Test tématu nebo modulu na 100 %.', bg: 'sakura', p: (x) => [x.topic100, 1] },
-      ...modules().map((m) => ({ id: 'modul-' + m, name: MODNAME[m] || `Modul ${m} celý`, how: `Celý modul ${m}: všechny lekce, testy témat i test modulu (testy aspoň na ${PASS} %).`, bg: MOD_BG[m], p: (x) => [pct(x.P.mod[m].frac), 100] })),
+      ...modules().filter((m) => MOD_BG[m]).map((m) => ({ id: 'modul-' + m, name: MODNAME[m] || `Modul ${m} celý`, how: `Celý modul ${m}: všechny lekce, testy témat i test modulu (testy aspoň na ${PASS} %).`, bg: MOD_BG[m], p: (x) => [pct(x.P.mod[m].frac), 100] })),
       { id: 'ustni-1', name: 'První odpověď', how: 'Vyzkoušej si první ústní otázku a odškrtej osnovu.', av: 'mikrofon', p: (x) => [x.oralTried, 1] },
       { id: 'ustni-10', name: 'Deset otázek v hlavě', how: `Připrav 10 ústních otázek (osnova aspoň na ${ORAL_OK} %).`, bg: 'knihovna', p: (x) => [x.oralReady, 10] },
       { id: 'ustni-20', name: 'Půlka otázek', how: `Připrav 20 ústních otázek (osnova aspoň na ${ORAL_OK} %).`, av: 'kladivko', p: (x) => [x.oralReady, 20] },
@@ -1065,6 +1073,7 @@
         oralHomeCard())),
       h('section', { class: 'stack' }, h('h2', null, 'Procvičování'),
         h('div', { class: 'tiles' },
+          topicById(REAL_TOPIC) ? tile('star', 'Skutečný test 12/2026', `${(C.bank || []).filter((q) => q.real).length} otázek, které padly v testu`, '#tema-' + REAL_TOPIC) : null,
           tile('cards', 'Kartičky', `${dueCount()} k opakování dnes`, '#karticky'),
           tile('mic', 'Ústní zkouška', `${progressOf(S).oReady} z ${IDX.oralList.length} otázek připraveno`, '#ustni'),
           tile('test', 'Průběžný test nanečisto', lastTest ? `poslední ${lastTest.score} %` : 'otázky a–e jako ve škole', '#test'),
@@ -1115,7 +1124,7 @@
       case 'tip': return h('div', { class: 'blk-tip' }, icon('bulb'), h('div', { html: mdInline(b.md || b.text || '') }));
       case 'map': return lessonMap(b);
       case 'graf': case 'kalkulacka': case 'matice': case 'retez': case 'schema': case 'kvadrant': case 'pyramida': case 'cyklus': case 'osa': return window.KurzGrafy ? window.KurzGrafy[b.type](b, h, md) : null;
-      case 'priklad': return h('div', { class: 'blk-priklad' }, h('span', { class: 'eyebrow' }, 'Příklad ze života'), b.title ? h('h4', null, b.title) : null, h('div', { class: 'blk-text', html: md(b.md || '') }));
+      case 'priklad': return h('div', { class: 'blk-priklad' }, h('span', { class: 'eyebrow' }, b.eyebrow || 'Příklad ze života'), b.title ? h('h4', null, b.title) : null, h('div', { class: 'blk-text', html: md(b.md || '') }));
       case 'paragraf': return h('figure', { class: 'blk-par' }, h('figcaption', null, /^§/.test(b.ref || '') ? b.ref : '§ ' + (b.ref || '')), h('blockquote', { html: md(b.md || '') }));
       case 'bars': { const max = Math.max(1, ...(b.items || []).map((i) => i[1]));
         return h('div', { class: 'blk-bars' }, b.title ? h('h4', null, b.title) : null,
@@ -1461,8 +1470,10 @@
   // ---------- průběžný test nanečisto: vzorové testy (C.bank) + otázky z kurzu ve formátu a–e ----------
   function testPool(src, scope) {
     const inScope = (tid) => scope === 'all' || String((topicById(tid) || {}).module) === String(scope);
-    const course = src === 'vzor' ? [] : C.topics.filter((t) => inScope(t.id)).flatMap((t) => t.questions.filter((q) => q.type === 'multi' || q.type === 'mc' || q.type === 'tf'));
-    const bank = src === 'kurz' ? [] : (C.bank || []).filter((q) => inScope(q._topic));
+    if (src === 'real') return { course: [], bank: (C.bank || []).filter((q) => q.real) };
+    // m8-skutecny questions are in the bank (real: true), so they are not taken twice from the course
+    const course = src === 'vzor' ? [] : C.topics.filter((t) => inScope(t.id) && t.id !== REAL_TOPIC).flatMap((t) => t.questions.filter((q) => q.type === 'multi' || q.type === 'mc' || q.type === 'tf'));
+    const bank = src === 'kurz' ? [] : (C.bank || []).filter((q) => inScope(q._topic) || (q.real && inScope(REAL_TOPIC)));
     return { course, bank };
   }
   function viewTestSetup(main) {
@@ -1475,7 +1486,7 @@
       h('div', { class: 'card stack', style: 'gap:18px' },
         segField('Počet otázek', [[15, '15'], [25, '25'], [40, '40']], n, (v) => (n = v)),
         segField('Časový limit', [[0, 'bez limitu'], [20, '20 min'], [30, '30 min'], [45, '45 min']], minutes, (v) => (minutes = v)),
-        segField('Otázky', [['mix', 'vzorové testy + kurz'], ['vzor', 'jen vzorové testy'], ['kurz', 'jen z kurzu']], src, (v) => { src = v; upd(); }),
+        segField('Otázky', [['mix', 'vzorové testy + kurz'], ['vzor', 'jen vzorové testy'], ['kurz', 'jen z kurzu'], ['real', 'skutečný test 12/2026']], src, (v) => { src = v; upd(); }),
         segField('Rozsah', [['all', 'vše'], ...modules().map((m) => [String(m), MODNAME[m] || 'Modul ' + m])], scope, (v) => { scope = v; upd(); }),
         info,
         h('div', null, h('button', { class: 'btn accent', onclick: () => start() }, 'Spustit test', icon('right')))),
@@ -1485,9 +1496,9 @@
     main.append(wrap);
     function start() {
       const p = testPool(src, scope);
-      const fromBank = src === 'kurz' ? 0 : Math.min(p.bank.length, src === 'vzor' ? n : Math.round(n * 0.5));
+      const fromBank = src === 'kurz' ? 0 : src === 'real' ? p.bank.length : Math.min(p.bank.length, src === 'vzor' ? n : Math.round(n * 0.5));
       const qs = shuffle(p.bank).slice(0, fromBank);
-      const rest = src === 'vzor' ? 0 : n - qs.length;
+      const rest = src === 'vzor' || src === 'real' ? 0 : n - qs.length;
       // course questions spread evenly over the topics in scope
       const byT = {};
       p.course.forEach((q) => (byT[q._topic] = byT[q._topic] || []).push(q));

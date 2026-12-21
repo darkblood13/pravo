@@ -231,7 +231,7 @@
     const inl = (s) => arrows(md(s).replace(/^<p>|<\/p>$/g, ''));
     const tb = h('tbody', null, (b.rows || []).map((r) => h('tr', { tabindex: '0', onclick: (e) => { const tr = e.currentTarget, on = tr.classList.toggle('on'); tr.parentNode.querySelectorAll('tr').forEach((x) => x !== tr && x.classList.remove('on')); if (!on) tr.blur(); } }, r.map((x, k) => h(k ? 'td' : 'th', { scope: k ? null : 'row', html: inl(x) })))));
     return h('div', { class: 'blk-matice' }, b.title ? h('h4', null, b.title) : null, b.md ? h('div', { class: 'blk-text', html: md(b.md) }) : null,
-      h('div', { class: 'tbl' }, h('table', { style: `min-width:${Math.max(300, (b.headers || []).length * 120)}px` }, b.groups ? h('thead', null, h('tr', { class: 'm-grp' }, b.groups.map((g) => h('th', { colspan: g[1] || 1 }, g[0])))) : null, h('thead', null, h('tr', null, (b.headers || []).map((x) => h('th', { html: inl(x) })))), tb)),
+      h('div', { class: 'tbl' }, h('table', { style: `min-width:${Math.max(240, (b.headers || []).length * 120)}px` }, b.groups ? h('thead', null, h('tr', { class: 'm-grp' }, b.groups.map((g) => h('th', { colspan: g[1] || 1 }, g[0])))) : null, h('thead', null, h('tr', null, (b.headers || []).map((x) => h('th', { html: inl(x) })))), tb)),
       b.note ? h('p', { class: 'g-note', html: inl(b.note) }) : null);
   }
 
