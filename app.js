@@ -507,8 +507,10 @@
   // local preview only: ?sheryl=1 on localhost acts as that account's gifts (never on the public web)
   const GIFT_TEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]sheryl=1\b/.test(location.search);
   const hasSheryl = () => Gift.got.some((g) => g.sheryl);
-  const sherylCfg = () => ({ mode: 'all', freq: 'obcas', idle: 'klid', pomo: true, ...((S && S.settings && S.settings.sheryl) || {}) });
-  const sherylSync = () => { if (!window.Sheryl) return; window.Sheryl.configure(sherylCfg()); window.Sheryl.enable(hasSheryl() && sherylCfg().mode !== 'off'); };
+  // how lively Sheryl is at the pomodoro tomato (the only Sheryl setting); older saved true/false = občas/off
+  const SH_POMO = ['off', 'konec', 'obcas', 'stale'];
+  const sherylPomo = () => { const v = S && S.settings && S.settings.sheryl && S.settings.sheryl.pomo; return v === false ? 'off' : SH_POMO.includes(v) ? v : 'obcas'; };
+  const sherylSync = () => { if (!window.Sheryl) return; window.Sheryl.configure({ pomo: sherylPomo() }); window.Sheryl.enable(hasSheryl()); };
   const Gift = { email: null, got: [] };
   async function checkGifts() {
     const email = (Sync.email || '').trim().toLowerCase();
@@ -807,24 +809,27 @@
   const testBtn = (kind, id, label, cls) => h('a', { class: 'btn small' + (cls ? ' ' + cls : ''), href: '#' + (kind === 't' ? 'testtema-' : 'testmodul-') + id }, label);
 
   // ---------- my profile: progress, activity, badges, collection ----------
-  // long collections show one row first; the rest opens with "Zobrazit více" (remembered until the page is reloaded)
-  const moreOpen = {};
-  function oneRow(key, grid) {
+  // long collections show one row first; "Zobrazit vše" opens the rest (always starts collapsed again)
+  // on a phone the collapsed row scrolls sideways, with the next item peeking in
+  function oneRow(grid) {
+    let open = false, w = 0;
     const btn = h('button', { type: 'button', class: 'btn small ghost more-btn', hidden: true });
     const fit = () => {
       const items = [...grid.children];
       items.forEach((x) => x.classList.remove('more-hidden'));
+      grid.classList.remove('more-row');
       if (!items.length || !grid.clientWidth) return;
       const top = items[0].offsetTop, extra = items.filter((x) => x.offsetTop > top + 2);
       btn.hidden = !extra.length;
       if (!extra.length) return;
-      if (!moreOpen[key]) extra.forEach((x) => x.classList.add('more-hidden'));
-      btn.textContent = moreOpen[key] ? 'Zobrazit méně' : `Zobrazit více (${extra.length})`;
+      btn.textContent = open ? 'Zobrazit méně' : `Zobrazit vše (${items.length})`;
+      if (open) return;
+      if (grid.clientWidth < 600) { grid.classList.add('more-row'); grid.scrollLeft = 0; } else extra.forEach((x) => x.classList.add('more-hidden'));
     };
-    btn.addEventListener('click', () => { moreOpen[key] = !moreOpen[key]; fit(); });
-    let w = 0;
+    btn.addEventListener('click', () => { open = !open; fit(); if (!open) grid.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
     if (window.ResizeObserver) new ResizeObserver(() => { const nw = grid.clientWidth; if (nw && Math.abs(nw - w) > 4) { w = nw; fit(); } }).observe(grid);
-    else requestAnimationFrame(fit);
+    // also once right after the view is on the page (a tab in the background gets no resize callback until shown)
+    setTimeout(() => { if (!w && grid.isConnected && grid.clientWidth) { w = grid.clientWidth; fit(); } }, 60);
     return [grid, btn];
   }
   function viewProfile(main) {
@@ -893,8 +898,8 @@
           h('div', { class: 'card kpi' }, h('span', { class: 'eyebrow' }, 'Test nanečisto'), h('b', { class: 'num' }, S.tests.length ? x.bestExam + ' %' : '–'), h('span', { class: 'muted' }, S.tests.length ? `nejlépe · ${S.tests.length}× zkoušeno` : 'zatím nezkoušeno'))),
         h('div', { class: 'card stack' }, h('h3', null, 'Čas v kurzu za 14 dní (minuty)'), timeBox),
         recent.length ? h('div', { class: 'card stack' }, h('h3', null, 'Poslední ověření a testy'), h('table', { class: 'num-table' }, h('tbody', null, recent.map((e) => h('tr', null, h('td', null, nameOf(e)), h('td', { class: 'muted', style: 'white-space:nowrap' }, new Date(e.ts).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric' })), h('td', { class: 'v' }, scoreOf(e) + ' %')))))) : null),
-      h('section', { class: 'stack' }, h('h2', null, 'Odznaky'), h('p', { class: 'muted' }, 'Za každý odznak dostaneš novou profilovku nebo pozadí.'), ...oneRow('badges', h('div', { class: 'badge-grid' }, B.map(badgeCard)))),
-      h('section', { class: 'stack', id: 'sbirka' }, h('h2', null, 'Profilovka'), ...oneRow('av', avGrid), h('h2', null, 'Pozadí'), ...oneRow('bg', bgGrid)));
+      h('section', { class: 'stack' }, h('h2', null, 'Odznaky'), h('p', { class: 'muted' }, 'Za každý odznak dostaneš novou profilovku nebo pozadí.'), ...oneRow(h('div', { class: 'badge-grid' }, B.map(badgeCard)))),
+      h('section', { class: 'stack', id: 'sbirka' }, h('h2', null, 'Profilovka'), ...oneRow(avGrid), h('h2', null, 'Pozadí'), ...oneRow(bgGrid)));
     main.append(wrap);
     const ro = new ResizeObserver(() => { const w = timeBox.clientWidth; if (chart && w && Math.abs(w - lastW) > 4) { lastW = w; chart._draw(); } });
     ro.observe(timeBox);
@@ -1833,17 +1838,12 @@
       return [hero, sheet];
     }
   }
-  // Sheryl (only the account that has her as a gift): where she appears, how often, how lively, at the pomodoro
-  function sherylSettings() {
-    const c = sherylCfg();
-    const set = (k, v, msg) => { S.settings.sheryl = { ...sherylCfg(), [k]: v }; S.sT = Date.now(); save(); sherylSync(); applyProfile(); toast(msg); };
-    return h('div', { class: 'card stack', style: 'gap:18px' },
-      h('div', { class: 'stack', style: 'gap:4px' }, h('h3', null, 'Sheryl'), h('p', { class: 'muted s' }, 'Tvoje kočka s měsíčkem. Nastav si, kde a jak často se ukazuje.')),
-      segField('Kde se ukazuje', [['all', 'všude'], ['big', 'jen odměny a výsledky'], ['off', 'vypnutá']], c.mode, (v) => set('mode', v, v === 'off' ? 'Sheryl je schovaná' : v === 'big' ? 'Sheryl jen u odměn a výsledků' : 'Sheryl všude')),
-      segField('Jak často reaguje na odpovědi a lekce', [['vzdy', 'pokaždé'], ['obcas', 'občas'], ['zridka', 'zřídka']], c.freq, (v) => set('freq', v, 'Uloženo')),
-      segField('Když nic neděláš', [['zive', 'živě, kouká za kurzorem'], ['klid', 'klidně, občas mrkne'], ['staticky', 'jen sedí']], c.idle, (v) => set('idle', v, 'Uloženo')),
-      segField('U pomodoro rajčátka', [['on', 'ano'], ['off', 'ne']], c.pomo ? 'on' : 'off', (v) => set('pomo', v === 'on', v === 'on' ? 'Sheryl u rajčátka zapnutá' : 'Sheryl u rajčátka vypnutá')),
-      h('p', { class: 'muted s' }, 'Výsledky testů, odměny a profilovka se ukazují vždy, dokud Sheryl nevypneš. „Občas“ znamená zhruba každou třetí odpověď, „zřídka“ zhruba každou osmou.'));
+  // Sheryl next to the pomodoro tomato (only the account that has her as a gift)
+  function sherylPomoField() {
+    return h('div', { class: 'stack', style: 'gap:6px' },
+      segField('Sheryl u pomodora', [['stale', 'pořád běží'], ['obcas', 'občas se protáhne'], ['konec', 'jen začátek a konec'], ['off', 'vypnutá']], sherylPomo(),
+        (v) => { S.settings.sheryl = { pomo: v }; S.sT = Date.now(); save(); sherylSync(); toast(v === 'off' ? 'Sheryl u pomodora vypnutá' : 'Uloženo'); }),
+      h('span', { class: 'muted', style: 'font-size:var(--t-xs)' }, '„Občas“: sedí u rajčátka a zhruba každé 4 minuty se krátce proběhne. „Jen začátek a konec“: ukáže se, když se učení nebo pauza spustí a skončí.'));
   }
   function segField(label, options, cur, onSel) {
     const seg = h('div', { class: 'seg', role: 'group', 'aria-label': label });
@@ -2006,7 +2006,7 @@
     const t = look ? look.theme : S.settings.theme; if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme');
     document.documentElement.setAttribute('data-glass', S.settings.glass === 'frost' ? 'frost' : 'clear');
     if (window.Pomodoro) window.Pomodoro.enable(S.settings.pomodoro !== false);
-    if (window.Sheryl) { window.Sheryl.configure(sherylCfg()); if (Gift.email != null) sherylSync(); }
+    if (window.Sheryl) window.Sheryl.configure({ pomo: sherylPomo() });
     applyProfile();
   }
   function viewSettings(main) {
@@ -2030,8 +2030,8 @@
           newPerDay() > (S.settings.newPerDay || 25) ? h('span', { class: 'muted', style: 'font-size:var(--t-xs)' }, `Podle data testu kurz dnes pustí až ${newPerDay()} nových kartiček, aby do testu přišly na řadu všechny.`) : null),
         segField('Vzhled', [['system', 'podle systému'], ['light', 'světlý'], ['dark', 'tmavý']], S.settings.theme || 'system', (v) => { S.settings.theme = v; S.sT = Date.now(); applyTheme(); save(); }),
         segField('Sklo', [['clear', 'průhledné'], ['frost', 'matné']], S.settings.glass === 'frost' ? 'frost' : 'clear', (v) => { S.settings.glass = v; S.sT = Date.now(); applyTheme(); save(); }),
-        segField('Pomodoro časovač', [['on', 'zapnutý'], ['off', 'vypnutý']], S.settings.pomodoro === false ? 'off' : 'on', (v) => { S.settings.pomodoro = v === 'on'; S.sT = Date.now(); applyTheme(); save(); toast(v === 'on' ? 'Pomodoro zapnuté' : 'Pomodoro vypnuté'); })),
-      hasSheryl() ? sherylSettings() : null,
+        segField('Pomodoro časovač', [['on', 'zapnutý'], ['off', 'vypnutý']], S.settings.pomodoro === false ? 'off' : 'on', (v) => { S.settings.pomodoro = v === 'on'; S.sT = Date.now(); applyTheme(); save(); toast(v === 'on' ? 'Pomodoro zapnuté' : 'Pomodoro vypnuté'); }),
+        hasSheryl() ? sherylPomoField() : null),
       Sync.uid ? h('div', { class: 'card stack' }, h('h3', null, 'Účet'),
         h('p', null, 'E-mail účtu: ', h('b', null, Sync.email)),
         h('p', { class: 'muted' }, 'Pokrok se ukládá do účtu a po přihlášení je stejný na každém zařízení.'),
