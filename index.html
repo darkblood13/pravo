@@ -770,6 +770,15 @@ a.tile:active { transform: scale(.97); }
 @media (hover: hover) and (pointer: fine) { .side-theme:hover { border-color: var(--accent); } }
 .top-streak { margin-left: auto; padding: 6px 10px 6px 6px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); font-size: .95rem; }
 .top-streak ~ .top-profile { margin-left: 8px; }
+/* settings straight from the narrow top bar (otherwise only via Profil) */
+.top-set { margin-left: 8px; width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 50%; color: var(--ink); background: var(--surface); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(110, 50, 66, .08); }
+.top-set svg { width: 21px; height: 21px; }
+.top-set[aria-current="page"] { color: var(--accent); border-color: var(--accent); }
+.top-set:active { transform: scale(.94); }
+@media (max-width: 479px) { .top-set { width: 36px; height: 36px; margin-left: 6px; } .top-set svg { width: 19px; height: 19px; } }
+/* long collections (badges, profile pictures, backgrounds): one row, the rest behind "Zobrazit více" */
+.more-hidden { display: none !important; }
+.more-btn { align-self: flex-start; }
 @media (max-width: 479px) { .topbar { gap: 6px; } .topbar .brand { min-width: 0; } .topbar .brand b { font-size: .84rem; line-height: 1.12; } .top-streak { padding: 4px 8px 4px 4px; font-size: .88rem; } .top-streak svg { width: 20px; height: 20px; } .top-theme, .top-profile { width: 36px !important; height: 36px !important; } .top-theme { margin-left: 4px; } .top-streak ~ .top-profile { margin-left: 4px; } }
 .side-streak { padding: 10px 12px; border-radius: 16px; background: color-mix(in srgb, var(--surface) 70%, transparent); border: 1px solid var(--line); gap: 10px; }
 .side-streak > b { font-size: 1.25rem; }
@@ -1183,6 +1192,7 @@ button.s-set-h, .o-tap { width: 100%; padding: 0; border: 0; background: none; t
       <div><b>Právo</b> · 2PR102</div>
     </div>
     <a class="top-profile" id="top-profile" href="#profil" aria-label="Můj profil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg></a>
+    <a class="top-set" id="top-set" href="#nastaveni" aria-label="Nastavení" title="Nastavení"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>
   </header>
   <main class="main" id="main" tabindex="-1">
     <div class="loading" id="boot">Načítám kurz…</div>
@@ -1197,8 +1207,8 @@ button.s-set-h, .o-tap { width: 100%; padding: 0; border: 0; background: none; t
 <script src="assets/odmeny-pravo.js?v=661b683623"></script>
 <script src="assets/grafy.js?v=9a52bc244b"></script>
 <script src="assets/pomodoro.js?v=5bffc0bbb6"></script>
-<script src="assets/sheryl.js?v=4f0cb589b4"></script>
-<script src="app.js?v=97cd58338b"></script>
+<script src="assets/sheryl.js?v=daa032a9b1"></script>
+<script src="app.js?v=26686b7bdb"></script>
 
 </body>
 </html>

@@ -26,6 +26,12 @@
   const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* ignore */ } } };
   let on = false;
   const pets = new Set();
+  // settings from app.js (saved in the account): where she appears, how often she reacts, how lively she is at rest, pomodoro
+  const cfg = { mode: 'all', freq: 'obcas', idle: 'klid', pomo: true };
+  const EVERY = { vzdy: 1, obcas: 3, zridka: 8 };
+  const counts = {};
+  const often = (kind) => { counts[kind] = (counts[kind] || 0) + 1; return (counts[kind] - 1) % (EVERY[cfg.freq] || 1) === 0; };
+  const everywhere = () => on && cfg.mode === 'all';
 
   /* ---------- vzhled ---------- */
   const css = `
@@ -112,14 +118,16 @@
       let f = 0, rounds = 0;
       const step = () => {
         if (this.dead || this.clip !== name) return;
+        if (name === 'idle' && cfg.idle === 'staticky') { this.frame(name, 0); return; } // just sits
         this.frame(name, f);
         if (reduced) { if (!loop && next) this.timer = setTimeout(() => this.clip === name && this.play(next), 700); return; }
-        let d = c.t[f] * k;
+        const calm = name === 'idle' && cfg.idle === 'klid';
+        let d = c.t[f] * k * (calm ? 1.4 : 1);
         if (f + 1 < c.t.length) f++;
         else if (loop && ++rounds < max) {
           f = 0;
-          if (name === 'idle' && this.rest) {
-            d += this.rest * (0.6 + Math.random() * 0.8);
+          if (name === 'idle' && (this.rest || calm)) {
+            d += (calm ? Math.max(this.rest, 6000) : this.rest) * (0.6 + Math.random() * 0.8);
             if (this.wander && !this.follow && Math.random() < 0.25) { this.timer = setTimeout(() => this.clip === name && this.play('look', { loop: false }), d); return; }
           }
         } else { this.timer = setTimeout(() => { if (next && this.clip === name) this.play(next); }, d); return; }
@@ -148,7 +156,7 @@
   window.addEventListener('pointermove', (e) => {
     if (!on || e.pointerType === 'touch') return;
     px = e.clientX; py = e.clientY;
-    if (!raf) raf = requestAnimationFrame(() => { raf = 0; for (const p of pets) if (p.follow) p.gaze(px, py); });
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (cfg.idle === 'zive') for (const p of pets) if (p.follow) p.gaze(px, py); });
   }, { passive: true });
 
   // a Sheryl with a speech bubble; o.side = where the bubble grows ('left' | 'right' | centred)
@@ -197,8 +205,9 @@
   }
   function chipHide(ms) { clearTimeout(chipT); chipT = setTimeout(() => { if (chip) chip.classList.add('out'); shown = false; }, ms); }
   function sync(state, label) {
-    if (!on) return;
+    if (!everywhere()) return;
     clearTimeout(busyT);
+    if (state !== 'err' && cfg.freq !== 'vzdy' && !shown) return;
     if (state === 'busy') { busyT = setTimeout(() => { chipShow('busy', label || 'Ukládám…'); chipPet.play('running'); }, 900); return; }
     if (state === 'ok') { if (shown) { chipShow('ok', 'Uloženo'); chipPet.play('jumping'); chipHide(1600); } return; }
     if (state === 'err') { chipShow('err', /Offline/.test(label || '') ? 'Bez internetu, uložím to později' : 'Neuloženo, zkusím to znovu'); chipPet.play('failed', { next: 'waiting' }); chipHide(4200); }
@@ -207,7 +216,7 @@
   /* ---------- 9 pomodoro ---------- */
   let pomo = null;
   window.addEventListener('pomodoro:state', (e) => {
-    if (!on) return;
+    if (!everywhere() || !cfg.pomo) return;
     const d = e.detail || {}, root = document.querySelector('.pomo');
     if (!root) return;
     if (!pomo || !pomo.spot.isConnected) { addCss(); pomo = spot({ width: narrow() ? '66px' : '86px', side: 'left', cls: 'sh-pomo gone' }); root.append(pomo.spot); }
@@ -227,6 +236,11 @@
   /* ---------- rozhraní pro app.js: všechno vrací null / nic nedělá, dokud Sheryl není zapnutá ---------- */
   window.Sheryl = {
     get on() { return on; },
+    configure(o) {
+      Object.assign(cfg, o || {});
+      if (pomo && (!cfg.pomo || cfg.mode !== 'all')) { pomo.stop(); pomo.spot.remove(); pomo = null; }
+      for (const p of pets) if (p.clip === 'idle' || p.clip === 'gaze') p.idle();
+    },
     enable(v) {
       v = !!v;
       store.set(FLAG, v ? '1' : null);
@@ -250,12 +264,12 @@
     },
     // 1 overview: sits on the "next step" card; text = today's plan in one line; streak = days in a row
     home(card, text, streak) {
-      if (!on || !card) return;
+      if (!everywhere() || !card) return;
       const p = spot({ width: narrow() ? '96px' : '116px', side: 'left', cls: 'sh-home' });
       card.classList.add('sh-has'); card.append(p.spot);
       const now = Date.now(), last = +store.get('pravo-sheryl-hi') || 0, day = new Date().toDateString();
-      const streakNew = streak > 1 && store.get('pravo-sheryl-streak') !== day + ':' + streak;
-      if (now - last > 3600000) {
+      const streakNew = streak > 1 && cfg.freq !== 'zridka' && store.get('pravo-sheryl-streak') !== day + ':' + streak;
+      if (now - last > { vzdy: 1, obcas: 4, zridka: 24 }[cfg.freq] * 3600000) {
         store.set('pravo-sheryl-hi', String(now));
         setTimeout(() => {
           p.play('waving', { loop: true, times: 2 }).say(text, 3600);
@@ -265,14 +279,15 @@
     },
     // 2 practice quiz: one Sheryl per quiz, moved under each question
     quiz() {
-      if (!on) return null;
+      if (!everywhere()) return null;
       const p = spot({ width: narrow() ? '78px' : '92px', side: 'right', cls: 'sh-quiz' });
       let t = null;
       return {
         el: p.spot,
-        question() { clearTimeout(t); p.hush(); if (p.clip !== 'jumping' && p.clip !== 'failed') p.idle(); t = setTimeout(() => p.play('waiting').say('Klidně přemýšlej…', 2400), 15000); },
+        question() { clearTimeout(t); p.hush(); if (p.clip !== 'jumping' && p.clip !== 'failed') p.idle(); if (cfg.freq === 'vzdy') t = setTimeout(() => p.play('waiting').say('Klidně přemýšlej…', 2400), 15000); },
         answer(ok) {
           clearTimeout(t);
+          if (!often('quiz')) return;
           if (ok) p.play('jumping').say(pick(['Správně!', 'Přesně tak!', 'Paráda!', 'Ano!']), 1800);
           else p.play('failed').say(pick(['Nevadí, uložím ji do Moje chyby.', 'Tahle se vrátí v Moje chyby.', 'Příště to dáš.']), 2800);
         },
@@ -281,9 +296,9 @@
     },
     // 2 flashcards: r = 1 nevím, 2 napůl, 3 vím
     cards() {
-      if (!on) return null;
+      if (!everywhere()) return null;
       const p = spot({ width: '64px', side: 'left', cls: 'sh-cards', follow: false });
-      return { el: p.spot, rate(r) { if (r === 3) p.play('jumping'); else if (r === 2) p.play('review'); else p.play('failed'); } };
+      return { el: p.spot, rate(r) { if (!often('cards')) return; if (r === 3) p.play('jumping'); else if (r === 2) p.play('review'); else p.play('failed'); } };
     },
     // 3 result of a test or quiz
     result(score, pass) {
@@ -298,7 +313,7 @@
     },
     // 4 oral exam: listens while you talk, checks the outline with you, reacts to the saved score
     oral() {
-      if (!on) return null;
+      if (!everywhere()) return null;
       const p = spot({ width: narrow() ? '70px' : '84px', side: 'left', cls: 'sh-oral', follow: false });
       return {
         el: p.spot,
@@ -321,7 +336,7 @@
     },
     // 8 lesson done: runs in from the left, jumps, says how many are left, runs off to the right
     async lessonDone(text) {
-      if (!on || reduced || document.querySelector('.sh-run')) return;
+      if (!everywhere() || reduced || document.querySelector('.sh-run') || !often('lesson')) return;
       const lane = document.createElement('div'); lane.className = 'sh-run'; lane.setAttribute('aria-hidden', 'true');
       const p = spot({ width: narrow() ? '96px' : '116px', follow: false, start: 'running-right' });
       lane.append(p.spot); document.body.append(lane);
