@@ -244,8 +244,10 @@ html:not(.ready) .pomo, .auth-open .pomo, .pomo.is-off { display: none; }
     if (l !== S.left) { S.left = l; render(); }
     if (l <= 0) finish(false);
   }
-  function start() { unlock(); if (S.left <= 0) S.left = full(S.mode); S.running = true; S.endAt = Date.now() + S.left * 1000; msg.textContent = ''; save(); runLoop(true); render(); }
-  function pause() { tick(); S.running = false; runLoop(false); save(); render(); }
+  // stav pro ostatní části stránky (např. Sheryl v assets/sheryl.js): ended = právě skončená fáze
+  const emit = (ended) => { try { window.dispatchEvent(new CustomEvent('pomodoro:state', { detail: { mode: S.mode, running: S.running, ended: ended || null } })); } catch (e) { /* ignore */ } };
+  function start() { unlock(); if (S.left <= 0) S.left = full(S.mode); S.running = true; S.endAt = Date.now() + S.left * 1000; msg.textContent = ''; save(); runLoop(true); render(); emit(); }
+  function pause() { tick(); S.running = false; runLoop(false); save(); render(); emit(); }
   function setMode(m, autostart) { S.mode = m; S.left = full(m); S.running = false; runLoop(false); if (autostart) start(); else { save(); render(); } }
   function finish(skipped) {
     const was = S.mode;
@@ -266,6 +268,7 @@ html:not(.ready) .pomo, .auth-open .pomo, .pomo.is-off { display: none; }
       if (!S.open) root.classList.add('is-ding');
     } else msg.textContent = '';
     setMode(next, !skipped && S.set.auto);
+    if (!skipped) emit(was); else emit();
   }
 
   /* ---------- poloha a přetahování ---------- */
@@ -387,5 +390,5 @@ html:not(.ready) .pomo, .auth-open .pomo, .pomo.is-off { display: none; }
 
   render();
   place(S.x, S.y);
-  if (S.running) { runLoop(true); tick(); }
+  if (S.running) { runLoop(true); tick(); setTimeout(emit, 1500); }
 })();

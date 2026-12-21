@@ -170,6 +170,7 @@
   function setSync(on, text) {
     Sync.on = on;
     const label = text || (on ? 'Uloženo v účtu' : Sync.uid ? 'Ukládám…' : 'Pokrok v tomto zařízení');
+    if (window.Sheryl && Sync.uid) window.Sheryl.sync(on ? 'ok' : /Neuloženo|Offline/.test(label) ? 'err' : 'busy', label);
     for (const id of ['sync-side']) { const el = document.getElementById(id); if (!el) continue; el.dataset.on = on ? '1' : '0'; el.dataset.state = on ? 'ok' : /Neuloženo|Offline/.test(label) ? 'err' : 'busy'; el.querySelector('span').textContent = id === 'sync-top' ? (on ? 'Uloženo' : '') : label; el.title = label; }
   }
 
@@ -321,7 +322,7 @@
   function closeAuth() { $('.auth-screen')?.remove(); document.documentElement.classList.remove('auth-open'); }
   async function onUser(user) {
     if (!user) {
-      trackFlush(); clearTimeout(Sync.timer); Sync.uid = null; Sync.email = ''; Sync.loaded = false; Admin.ok = null; Gift.email = null; Gift.got = [];
+      trackFlush(); clearTimeout(Sync.timer); Sync.uid = null; Sync.email = ''; Sync.loaded = false; Admin.ok = null; Gift.email = null; Gift.got = []; sherylSync();
       S = blank(); applyTheme(); setSync(false, 'Nepřihlášeno');
       $('#main')?.replaceChildren(); authScreen(); appReady();
       return;
@@ -498,31 +499,43 @@
   const AV_NAME = { 'sova-soudkyne': 'Sova soudkyně', kachnicka: 'Kachnička s průkazem', 'liska-podnikatelka': 'Liška podnikatelka', vcelka: 'Včelka s kravatou', lev: 'Lvíček', veverka: 'Veverka s oříškem', bobr: 'Bobr stavitel', papousek: 'Papoušek s brkem', slon: 'Sloník se svitkem', 'pejsek-hlidac': 'Pejsek hlídač', mysicka: 'Myška notářka', jezevec: 'Jezevec detektiv', holubice: 'Holubice smíru', mikrofon: 'Mikrofonek', kladivko: 'Kladívko', vahy: 'Zlaté váhy', 'dracek-paragraf': 'Dráček s paragrafem', kocka: 'Kočička', zajic: 'Zajíček', medvidek: 'Medvídek', kuratko: 'Kuřátko', jezek: 'Ježek', panda: 'Panda', koala: 'Koala', sova: 'Sova', liska: 'Liška', vlastovka: 'Vlaštovka', tucnak: 'Tučňák', zirafa: 'Žirafa', zelva: 'Želvička', krystal: 'Krystal', glob: 'Zeměkoule', balon: 'Balón', dracek: 'Dráček', jednorozec: 'Jednorožec', motyl: 'Motýlek', delfin: 'Delfín', mesic: 'Měsíček', 'kocour-mesic': 'Kocourek s měsíčkem' };
   const AV_FREE = ['kocka', 'zajic', 'medvidek', 'kuratko'];
   // exclusive gifts for one account: only the SHA-256 of its e-mail is kept here, the address itself never goes on the public web
-  const GIFTS = [{ id: 'dar-kocour-mesic', av: 'kocour-mesic', h: '5e54c9ea6e3bb5977e3dc4ae3a1eaec31c61b5a9005f594bf1019620d642e975', name: 'Dárek jen pro tebe', how: 'Exkluzivní profilovka, kterou má jen tvůj účet.' }];
+  const GIFTS = [
+    { id: 'dar-kocour-mesic', av: 'kocour-mesic', h: '5e54c9ea6e3bb5977e3dc4ae3a1eaec31c61b5a9005f594bf1019620d642e975', name: 'Dárek jen pro tebe', how: 'Exkluzivní profilovka, kterou má jen tvůj účet.' },
+    // Sheryl (assets/sheryl.js): animated cat that learns along, same account as the picture above
+    { id: 'dar-sheryl', sheryl: true, h: '5e54c9ea6e3bb5977e3dc4ae3a1eaec31c61b5a9005f594bf1019620d642e975', name: 'Ahoj, já jsem Sheryl', how: 'Exkluzivní dárek jen pro tvůj účet: budu se s tebou učit na právo. Potkáš mě na přehledu, v kvízech, u ústní zkoušky, u výsledků i u rajčátka.' },
+  ];
+  // local preview only: ?sheryl=1 on localhost acts as that account's gifts (never on the public web)
+  const GIFT_TEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]sheryl=1\b/.test(location.search);
+  const sherylSync = () => { if (window.Sheryl) window.Sheryl.enable(Gift.got.some((g) => g.sheryl)); };
   const Gift = { email: null, got: [] };
   async function checkGifts() {
     const email = (Sync.email || '').trim().toLowerCase();
+    if (GIFT_TEST) { Gift.email = email; Gift.got = GIFTS.slice(); sherylSync(); return Gift.got; }
     if (email === Gift.email) return Gift.got;
     Gift.email = email; Gift.got = [];
-    if (!email || !window.crypto || !crypto.subtle) return Gift.got;
+    if (!email || !window.crypto || !crypto.subtle) { sherylSync(); return Gift.got; }
     try {
       const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email));
       const hex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
       if (Gift.email === email) Gift.got = GIFTS.filter((g) => g.h === hex);
     } catch (e) { /* ignore */ }
+    sherylSync();
     return Gift.got;
   }
   // after sign-in: unlock the gift and announce it once (when no other window is open)
   function giftCheck(tries) {
     checkGifts().then((got) => {
-      if (!got.length || !Sync.uid) return;
-      applyTheme(); if (location.hash === '#profil') route();
+      if (!got.length || (!Sync.uid && !GIFT_TEST)) return;
+      applyTheme(); if (location.hash === '#profil' || (got.some((g) => g.sheryl) && !/^#?(kviz|test|karticky|ustni|otest)/.test(location.hash))) route();
       S.seen = S.seen || {};
       const fresh = got.filter((g) => !S.seen[g.id]);
       if (!fresh.length) return;
       if ($('.modal') || $('.reward-modal') || $('.auth-screen')) { if ((tries || 0) < 40) setTimeout(() => giftCheck((tries || 0) + 1), 1500); return; }
-      for (const g of fresh) S.seen[g.id] = Date.now();
-      save(); celebrate(fresh.map((g) => ({ ...g, gift: true })));
+      // Sheryl has a window of her own; any other gift comes after it is closed (giftCheck waits while a window is open)
+      const now = fresh.some((g) => g.sheryl) ? fresh.filter((g) => g.sheryl) : fresh;
+      for (const g of now) S.seen[g.id] = Date.now();
+      save(); celebrate(now.map((g) => ({ ...g, gift: true })));
+      if (now.length < fresh.length) setTimeout(() => giftCheck(0), 1500);
     });
   }
   const TOPIC_AV = { 'm1-pravo': 'sova-soudkyne', 'm2-osoby': 'kachnicka', 'm2-podnikani': 'liska-podnikatelka', 'm3-korporace': 'vcelka', 'm3-spolecnosti': 'lev', 'm4-veci': 'veverka', 'm4-vecnaprava': 'bobr', 'm5-jednani': 'papousek', 'm6-zavazky': 'slon', 'm6-zajisteni': 'pejsek-hlidac', 'm6-smlouvy': 'mysicka', 'm7-odpovednost': 'jezevec', 'm7-spory': 'holubice' };
@@ -614,7 +627,7 @@
   const rewardName = (b) => (b.av ? 'profilovka ' + AV_NAME[b.av] : 'pozadí ' + bgById(b.bg).name);
   function unlocked() {
     const got = earnedOf(rewardCtx(S));
-    return { av: new Set([...AV_FREE, ...Gift.got.map((g) => g.av), ...got.filter((b) => b.av).map((b) => b.av)]), bg: new Set(['', ...got.filter((b) => b.bg).map((b) => b.bg)]) };
+    return { av: new Set([...AV_FREE, ...Gift.got.filter((g) => g.av).map((g) => g.av), ...got.filter((b) => b.av).map((b) => b.av)]), bg: new Set(['', ...got.filter((b) => b.bg).map((b) => b.bg)]) };
   }
   // the nearest locked badge (by how far along it is), for "next reward" hints
   function nextBadge(x) {
@@ -635,6 +648,7 @@
     const el = h('span', { class: 'av av-' + (size || 'md'), 'aria-hidden': 'true' });
     // gradient ids get a per-copy suffix: the same picture can sit in a hidden top bar, where Chrome would not paint shared ids
     if (art) { const k = '-' + (++avatarEl.n); el.innerHTML = art.replace(/id="([^"]+)"/g, (m, x) => 'id="' + x + k + '"').replace(/url\(#([^)]+)\)/g, (m, x) => 'url(#' + x + k + ')').replace(/href="#([^"]+)"/g, (m, x) => 'href="#' + x + k + '"'); } else el.append(h('b', null, ((email || Sync.email || '?')[0] || '?').toUpperCase()));
+    if (id === 'kocour-mesic' && window.Sheryl && window.Sheryl.on && /^(top|lg|xl)$/.test(size)) window.Sheryl.avatar(el, size); // live, slow
     return el;
   }
   avatarEl.n = 0;
@@ -738,19 +752,25 @@
     $('.reward-modal')?.remove();
     const first = list[0], n = list.length;
     const close = () => { m.classList.add('out'); setTimeout(() => m.remove(), 200); };
-    const use = first.av
+    const sh = first.sheryl && window.Sheryl && window.Sheryl.on;
+    if (first.sheryl && !sh) return;
+    const hero = h('div', { class: 'reward-hero' }, sh ? window.Sheryl.giftHero() : rewardEl(first, 'xl'));
+    if (!sh && window.Sheryl) window.Sheryl.reward(hero);
+    const use = sh
+      ? h('button', { class: 'btn accent', type: 'button', onclick: close }, 'Ahoj, Sheryl!')
+      : first.av
       ? h('button', { class: 'btn accent', type: 'button', onclick: () => { setProf('av', first.av); close(); toast('Profilovka nastavena'); } }, 'Nastavit jako profilovku')
       : h('button', { class: 'btn accent', type: 'button', onclick: () => { setProf('bg', first.bg); close(); toast('Pozadí nastaveno'); } }, 'Použít pozadí');
     const m = h('div', { class: 'reward-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Nová odměna' },
       h('div', { class: 'reward-card' }, confetti(),
         h('span', { class: 'eyebrow' }, first.gift ? 'Exkluzivní dárek' : n > 1 ? `${n} ${plural(n, 'nová odměna', 'nové odměny', 'nových odměn')}` : 'Nová odměna'),
-        h('div', { class: 'reward-hero' }, rewardEl(first, 'xl')),
+        hero,
         h('h2', null, first.name),
         h('p', null, first.how),
-        h('p', { class: 'reward-got' }, 'Získáváš ' + rewardName(first).replace(/^profilovka/, 'profilovku')),
+        sh ? null : h('p', { class: 'reward-got' }, 'Získáváš ' + rewardName(first).replace(/^profilovka/, 'profilovku')),
         n > 1 ? h('div', { class: 'reward-more' }, list.slice(1).map((b) => h('div', { class: 'reward-mini' }, rewardEl(b, 'sm'), h('span', null, h('b', null, b.name), h('small', null, rewardName(b)))))) : null,
-        h('div', { class: 'row reward-actions' }, use, h('button', { class: 'btn', type: 'button', onclick: close }, 'Pokračovat')),
-        h('a', { href: '#profil', onclick: () => close() }, 'Všechny odměny v profilu')));
+        h('div', { class: 'row reward-actions' }, use, sh ? null : h('button', { class: 'btn', type: 'button', onclick: close }, 'Pokračovat')),
+        sh ? null : h('a', { href: '#profil', onclick: () => close() }, 'Všechny odměny v profilu')));
     m.addEventListener('click', (e) => { if (e.target === m) close(); });
     document.body.append(m);
     use.focus({ preventScroll: true });
@@ -813,7 +833,7 @@
         h('span', { class: 'muted' }, hide ? 'Přijdeš na ni časem.' : b.how),
         got ? h('span', { class: 'got-l' }, icon('check'), 'získáno') : (max > 1 && !hide ? h('div', { class: 'bar' }, h('i', { style: `width:${Math.min(100, (v / max) * 100)}%` })) : null));
     };
-    const avGrid = h('div', { class: 'pick-grid' }, [...Gift.got.map((g) => g.av), ...AV_FREE, ...B.filter((b) => b.av).map((b) => b.av)].map((id) => {
+    const avGrid = h('div', { class: 'pick-grid' }, [...Gift.got.filter((g) => g.av).map((g) => g.av), ...AV_FREE, ...B.filter((b) => b.av).map((b) => b.av)].map((id) => {
       const ok = U.av.has(id), b = B.find((y) => y.av === id), hide = b && b.secret && !ok;
       return h('button', { type: 'button', class: 'pick', 'aria-pressed': String(prof.av === id), disabled: !ok, title: ok ? AV_NAME[id] : hide ? 'Tajná odměna' : 'Odemkne se: ' + b.how,
         onclick: () => { setProf('av', prof.av === id ? '' : id); route(); } }, hide ? h('span', { class: 'av av-md av-secret' }, '?') : avatarEl(id, 'md'), h('span', null, hide ? '???' : AV_NAME[id]), ok ? null : h('span', { class: 'lock' }, icon('lock')));
@@ -977,10 +997,12 @@
     const lessonsLeft = IDX.lessonOrder.filter((id) => !S.lessons[id]).length;
     const st = streak();
     const lastTest = S.tests[S.tests.length - 1];
+    const nextCard = h('div', { class: 'card next-step' }, h('span', { class: 'eyebrow' }, 'Doporučený další krok'), h('h3', null, ns.t), h('p', null, ns.p), h('a', { class: 'btn', href: '#' + ns.href }, ns.b, icon('right')));
+    if (window.Sheryl && window.Sheryl.on) { const due = dueCount(); window.Sheryl.home(nextCard, due ? `Ahoj! Na dnešek ${due} ${plural(due, 'kartička', 'kartičky', 'kartiček')} k opakování.` : lessonsLeft ? 'Ahoj! Jdeme na další lekci?' : 'Ahoj! Dnes zkusíme ústní otázky?', st); }
     const wrap = h('div', { class: 'wrap' },
       h('div', { class: 'page-head' }, h('h1', null, 'Příprava na zkoušku z práva')),
       h('section', { class: 'hero' },
-        h('div', { class: 'card next-step' }, h('span', { class: 'eyebrow' }, 'Doporučený další krok'), h('h3', null, ns.t), h('p', null, ns.p), h('a', { class: 'btn', href: '#' + ns.href }, ns.b, icon('right'))),
+        nextCard,
         h('div', { class: 'card countdown' },
           days != null && days >= 0
             ? [h('span', { class: 'eyebrow' }, 'Do zkoušky zbývá'), h('div', { class: 'big' }, days), h('span', { class: 'muted' }, plural(days, 'den', 'dny', 'dní') + ' · ' + new Date(S.settings.testDate).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'long' }))]
@@ -1139,6 +1161,12 @@
         h('span', { class: 'mono' }, String(x._n).padStart(2, '0')), h('span', null, x.title), S.lessons[x.id] ? icon('check') : null))),
       l ? h('a', { class: 'btn small', href: '#testtema-' + t.id }, 'Test tématu') : null);
   }
+  // Sheryl runs across the screen after a lesson: how many lessons of the topic are still left
+  function sherylLessonDone(t) {
+    if (!window.Sheryl || !window.Sheryl.on) return;
+    const left = t.lessons.filter((x) => !S.lessons[x.id]).length;
+    window.Sheryl.lessonDone(left ? `Lekce hotová! V tématu ${left === 1 ? 'zbývá' : 'zbývají'} ${left} ${plural(left, 'lekce', 'lekce', 'lekcí')}.` : 'Všechny lekce tématu hotové! Teď test tématu.');
+  }
   function viewLesson(main, l) {
     const t = topicById(l._topic);
     const idx = t.lessons.indexOf(l);
@@ -1155,7 +1183,7 @@
           prev ? h('a', { class: 'btn ghost', href: '#l-' + prev.id }, icon('left'), 'Předchozí') : h('span'),
           checkQs.length
             ? h('button', { class: 'btn accent', onclick: () => startCheck() }, 'Ověřit si lekci (' + checkQs.length + ' ' + plural(checkQs.length, 'otázka', 'otázky', 'otázek') + ')')
-            : h('button', { class: 'btn accent', onclick: () => { S.lessons[l.id] = Date.now(); markActivity(); save(); go(next ? 'l-' + next.id : 'tema-' + t.id); } }, 'Označit jako hotové'))));
+            : h('button', { class: 'btn accent', onclick: () => { S.lessons[l.id] = Date.now(); markActivity(); save(); sherylLessonDone(t); go(next ? 'l-' + next.id : 'tema-' + t.id); } }, 'Označit jako hotové'))));
     wrap.append(lessonRail(t, l));
     main.append(wrap);
     function startCheck() {
@@ -1163,7 +1191,7 @@
       runQuiz(main, {
         title: 'Ověření: ' + l.title, back: { href: 'l-' + l.id, label: 'Zpět do lekce' }, questions: checkQs, mode: 'practice',
         onDone: (res) => {
-          S.lessons[l.id] = Date.now(); logAttempt('l', l.id, res.ok, res.n);
+          S.lessons[l.id] = Date.now(); logAttempt('l', l.id, res.ok, res.n); setTimeout(() => sherylLessonDone(t), 2600);
           return [
             next ? h('a', { class: 'btn primary', href: '#l-' + next.id }, 'Další lekce: ' + next.title, icon('right')) : h('a', { class: 'btn primary', href: '#testtema-' + t.id }, 'Test tématu', icon('right')),
             h('a', { class: 'btn', href: '#l-' + l.id, onclick: (e) => { e.preventDefault(); route(); } }, 'Zpět do lekce'),
@@ -1282,6 +1310,7 @@
     const body = h('div', { class: 'card stack quiz-body', style: 'gap:18px' });
     const railEl = h('aside', { class: 'card quiz-rail', 'aria-label': 'Průběh' }); // desktop side panel, hidden elsewhere
     const navEl = exam ? h('div', { class: 'qnav' }) : null;
+    const shy = !exam && window.Sheryl ? window.Sheryl.quiz() : null; // Sheryl reacts in practice, stays quiet during a test
     wrap.append(
       h('a', { class: 'back', href: '#' + cfg.back.href }, icon('left'), cfg.back.label),
       h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, cfg.kind ? (cfg.kind.k === 't' ? 'Test tématu' : 'Test modulu') : exam ? 'Test nanečisto' : 'Procvičování'), h('h2', null, cfg.title)),
@@ -1328,6 +1357,7 @@
         checked = true;
         const ok = Q.grade(); results[i] = ok; Q.reveal();
         if (!cfg.noRecord) recordAnswer(q.id, ok);
+        if (shy) shy.answer(ok);
         fb.replaceChildren(h('div', { class: 'feedback ' + (ok ? 'ok' : 'bad'), role: 'status' }, h('b', null, ok ? 'Správně!' : 'Špatně'), !ok && Q.opts.extraReveal ? Q.opts.extraReveal() : null, q.explain ? h('div', { html: mdInline(q.explain) }) : null));
         actions.replaceChildren(nextBtn); nextBtn.focus({ preventScroll: true }); drawTop();
       };
@@ -1345,7 +1375,8 @@
         if (instantType) actions.append(h('span', { class: 'muted', style: 'font-size:var(--t-xs);align-self:center' }, 'Klepni na odpověď'));
       }
       updateBtn();
-      body.replaceChildren(Q.el, fb, actions);
+      body.replaceChildren(Q.el, fb, shy ? h('div', { class: 'sh-qrow' }, shy.el, actions) : actions);
+      if (shy && !checked) shy.question();
       drawTop();
     }
     function confirmFinish() {
@@ -1356,6 +1387,7 @@
     }
     function finish() {
       clearInterval(timerId);
+      if (shy) shy.stop();
       if (exam) {
         qs.forEach((q, k) => { const Q = makeQuestion(q, { mode: 'exam', saved: answers[k], order: orders[k] }); const ok = Q.answered() ? Q.grade() : false; results[k] = ok; recordAnswer(q.id, ok); });
       }
@@ -1368,7 +1400,7 @@
       const grade = score >= 90 ? ['1', 'Výborně'] : score >= 75 ? ['2', 'Velmi dobře'] : score >= 60 ? ['3', 'Dobře'] : ['4', 'Nedostatečně'];
       wrap.replaceChildren(...[
         h('a', { class: 'back', href: '#' + cfg.back.href }, icon('left'), cfg.back.label),
-        h('div', { class: 'card result-hero' }, ring(ok / qs.length, score + ' %'),
+        h('div', { class: 'card result-hero' }, ring(ok / qs.length, score + ' %'), window.Sheryl ? window.Sheryl.result(score, PASS) : null,
           h('div', { class: 'stack', style: 'gap:6px' }, h('span', { class: 'eyebrow' }, cfg.kind ? 'Výsledek testu' : exam ? 'Výsledek testu nanečisto' : 'Výsledek'), h('div', { class: 'grade' }, `${ok} z ${qs.length} správně`),
             exam ? h('div', null, `Orientační známka: `, h('b', null, `${grade[0]} – ${grade[1]}`)) : null,
             cfg.kind ? h('div', { class: score >= PASS ? 'pass-ok' : 'muted' }, score >= PASS ? 'Test splněn, počítá se do pokroku.' : `Do pokroku se test počítá od ${PASS} %. Zkus to znovu, otázky budou jiné.`) : null,
@@ -1495,13 +1527,14 @@
     const weight = (i) => (o.outline[i].must ? 2 : 1);
     const total = o.outline.reduce((a, _, i) => a + weight(i), 0);
     const score = () => pct(o.outline.reduce((a, _, i) => a + (ticks[i] ? weight(i) : 0), 0) / Math.max(1, total));
+    const shy = window.Sheryl ? window.Sheryl.oral() : null;
     const head = (sub) => h('div', { class: 'card stack oral-q' }, h('span', { class: 'eyebrow' }, `Otázka ${o.n}` + (sub ? ' · ' + sub : '')), h('h2', null, o.q));
     function drawAsk() {
       box.replaceChildren(
         head(),
         h('div', { class: 'card stack' },
           h('p', null, 'Odpověz nahlas, jako by naproti seděl zkoušející: začni definicí, pak dělení a podrobnosti, nakonec příklad a souvislosti. Dobrá odpověď trvá zhruba 3–5 minut.'),
-          h('div', { class: 'row oral-timer' }, icon('mic'), h('span', { class: 'muted' }, 'Mluvíš'), timerEl),
+          h('div', { class: 'row oral-timer' }, icon('mic'), h('span', { class: 'muted' }, 'Mluvíš'), timerEl, shy ? shy.el : null),
           notes,
           h('div', { class: 'row', style: 'flex-wrap:wrap' },
             h('button', { class: 'btn accent', type: 'button', onclick: () => { phase = 'check'; draw(); window.scrollTo(0, 0); } }, 'Ukázat osnovu a odškrtat'),
@@ -1521,7 +1554,7 @@
         head('vzorová osnova'),
         o.intro ? h('div', { class: 'blk-key' }, h('h4', null, 'Úvodní věta'), h('p', { html: mdInline(o.intro) })) : null,
         h('div', { class: 'card stack' }, h('h3', null, 'Co jsi řekl/a? Odškrtej'), h('p', { class: 'muted s' }, 'Body „nutné“ mají dvojnásobnou váhu. Odškrtni jen to, co jsi opravdu řekl/a správně.'), items,
-          h('div', { class: 'row oral-score' }, h('span', { style: 'flex:1' }, 'Výsledek'), scoreEl), actions),
+          h('div', { class: 'row oral-score' }, h('span', { style: 'flex:1' }, 'Výsledek'), scoreEl, shy ? shy.el : null), actions),
         o.example ? h('div', { class: 'blk-priklad' }, h('span', { class: 'eyebrow' }, 'Příklad do odpovědi'), h('div', { class: 'blk-text', html: md(o.example) })) : null,
         (o.pitfalls || []).length ? h('div', { class: 'blk-tip' }, icon('bulb'), h('div', null, h('b', null, 'Na co si dát pozor'), h('ul', null, o.pitfalls.map((x) => h('li', { html: mdInline(x) }))))) : null,
         (o.followups || []).length ? h('div', { class: 'card stack' }, h('h3', null, 'Doplňující otázky zkoušejícího'), h('p', { class: 'muted s' }, 'Nejdřív odpověz, pak klepni na otázku.'),
@@ -1533,6 +1566,7 @@
       S.oral = S.oral || {};
       S.oral[o.n] = { t: Date.now(), s: sc, best: Math.max(prev.best || 0, sc), tries: (prev.tries || 0) + 1 };
       markActivity(); save();
+      if (shy) shy.saved(sc, ORAL_OK);
       if (cfg.onScore) { cfg.onScore(sc); return; }
       actions.replaceChildren(
         h('span', { class: sc >= ORAL_OK ? 'pass-ok' : 'muted', style: 'flex-basis:100%' }, sc >= ORAL_OK ? `Uloženo: ${sc} %. Otázka je připravená.` : `Uloženo: ${sc} %. Projdi lekci k otázce a zkus to znovu.`),
@@ -1540,7 +1574,7 @@
         h('a', { class: 'btn', href: '#ustni' }, 'Seznam otázek'));
       setTimeout(checkRewards, 400);
     }
-    function draw() { if (phase === 'ask') drawAsk(); else drawCheck(); }
+    function draw() { if (phase === 'ask') { drawAsk(); if (shy) shy.talk(); } else { drawCheck(); if (shy) shy.check(); } }
     draw(); tick();
     const timerId = setInterval(tick, 1000);
     return { el: box, stop: () => clearInterval(timerId) };
@@ -1807,6 +1841,7 @@
     const filt = h('div', { class: 'chips' }, h('a', { class: 'chip', href: '#karticky', 'aria-pressed': String(!topicId) }, 'Všechna témata'), C.topics.map((t) => h('a', { class: 'chip', href: '#karticky-' + t.id, 'aria-pressed': String(topicId === t.id) }, short(t))));
     const boxes = h('div', { class: 'boxes' }, ['nové', '1', '2', '3', '4', 'umím'].map((l, k) => h('div', null, h('b', null, boxesCount[k]), h('span', null, k === 0 ? 'nenaučené' : k === 5 ? 'umím' : 'přihrádka ' + l))));
     const stage = h('div', { class: 'stack cards-stage', style: 'gap:16px' });
+    const shy = window.Sheryl ? window.Sheryl.cards() : null;
     wrap.append(head, filt, stage, h('div', { class: 'card stack cards-boxes' }, h('span', { class: 'eyebrow' }, 'Přihrádky (Leitnerův systém)'), boxes));
     function next() {
       if (!queue.length) {
@@ -1879,11 +1914,12 @@
         if (rated) return; rated = true;
         document.removeEventListener('keydown', onKey);
         rateCard(c.id, r); done++;
+        if (shy) shy.rate(r);
         if (r === 1) queue.splice(Math.min(queue.length, 4), 0, c);
         next();
       }
       const remaining = queue.length + 1;
-      stage.replaceChildren(h('div', { class: 'quiz-top' }, h('span', { class: 'mono' }, `zbývá ${remaining}`), h('div', { class: 'bar' }, h('i', { style: `width:${total ? (done / (done + remaining)) * 100 : 0}%` }))), h('div', { class: 'fc-stage' }, fc), rate);
+      stage.replaceChildren(h('div', { class: 'quiz-top' }, h('span', { class: 'mono' }, `zbývá ${remaining}`), h('div', { class: 'bar' }, h('i', { style: `width:${total ? (done / (done + remaining)) * 100 : 0}%` })), shy ? shy.el : null), h('div', { class: 'fc-stage' }, fc), rate);
     }
     next();
   }
@@ -2625,7 +2661,7 @@
       if (a && !e.defaultPrevented && a.getAttribute('href') === (location.hash || '#domu')) { e.preventDefault(); route(); }
     });
     if (window.topojson) loadWorld().then(registerMapQuestions).catch(() => {});
-    if (window.KurzCloud) { const b = $('#boot'); if (b) b.textContent = 'Přihlašování…'; initSync(); } else { Sync.loaded = true; route(); setSync(false); appReady(); setTimeout(maybeNews, 900); }
+    if (window.KurzCloud) { const b = $('#boot'); if (b) b.textContent = 'Přihlašování…'; initSync(); } else { Sync.loaded = true; route(); setSync(false); appReady(); setTimeout(maybeNews, 900); if (GIFT_TEST) giftCheck(); else sherylSync(); }
   }
   // Safari ignores user-scalable=no: stop page pinch-zoom here (the map handles its own two-finger zoom via touch events)
   for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (x) => { if (!(x.target.closest && x.target.closest('.map-box'))) x.preventDefault(); }, { passive: false });
